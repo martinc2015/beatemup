@@ -281,8 +281,8 @@ func menu_checks() -> void:
 	await get_tree().create_timer(0.35).timeout
 	if game.mode != "pause" or game.elapsed != elapsed_at or game.hero.position != at:
 		bad.append("Pausa permitió avanzar el juego")
-	if game.hero.sprite.speed_scale != 0 or not game.music.stream_paused:
-		bad.append("Quedaron animaciones o música activas en pausa")
+	if game.hero.sprite.speed_scale != 0 or game.music.stream_paused or not game.music.playing:
+		bad.append("La pausa debe detener animaciones, no la música")
 	set_key("right",false)
 	tap("numpad_enter")
 	await get_tree().process_frame
@@ -321,7 +321,7 @@ func menu_checks() -> void:
 	await get_tree().process_frame
 	if game.mode != "play" or game.score != 0 or game.stage != 0:
 		bad.append("R no reinició correctamente")
-	if game.music.stream_paused or game.music_tail.stream_paused or game.air.stream_paused or not game.air.playing:
+	if game.music.stream_paused or game.air.stream_paused or not game.air.playing:
 		bad.append("El audio de la partida quedó en pausa tras reiniciar")
 
 func set_key(action: String, on: bool) -> void:
@@ -825,7 +825,7 @@ func finish() -> void:
 				await capture("revancha")
 		file.store_string(JSON.stringify(meta,"  "))
 		file.close()
-	for player in [game.music, game.music_tail, game.air] + game.voice + game.impact_voices:
+	for player in [game.music, game.air] + game.voice + game.impact_voices:
 		player.stop()
 	await get_tree().create_timer(0.15, true, false, true).timeout
 	get_tree().quit(0 if bad.is_empty() else 14)

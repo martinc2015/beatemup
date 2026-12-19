@@ -60,10 +60,7 @@ var no_save := false
 var mix_bus := 0
 var fullscreen := false
 var music: AudioStreamPlayer
-var music_tail: AudioStreamPlayer
 var air: AudioStreamPlayer
-var crossfade := 0.0
-var soundtrack: Dictionary = {}
 var music_id := ""
 var focus := 20.0
 var stars := T.SHURIKEN_CAP
@@ -355,9 +352,6 @@ func begin_at(index: int) -> void:
 		stats[key] = 0
 	prepare_stage(stage)
 	mode = "play"
-	music.stream_paused = false
-	music_tail.stream_paused = false
-	music.pitch_scale = 1.0
 	sound("menu")
 
 func to_title() -> void:
@@ -366,14 +360,10 @@ func to_title() -> void:
 		prepare_stage(0)
 		mode = "title"
 		set_music("menu")
-		music.stream_paused = false
-		music.pitch_scale = 1.0
 
 func pause() -> void:
 	mode = "pause" if mode == "play" else "play"
 	clear_input()
-	music.stream_paused = mode == "pause"
-	music_tail.stream_paused = mode == "pause"
 	air.stream_paused = mode == "pause"
 	var speed := 0.0 if mode == "pause" else 1.0
 	for fighter in actors.get_children():
@@ -536,13 +526,6 @@ func _process(dt: float) -> void:
 	rate_banner = maxf(0,rate_banner-dt)
 	fade = maxf(0.0,fade-dt*1.6)
 	var paused := mode == "pause" or (mode in ["options","controls"] and submenu_return == "pause")
-	if crossfade > 0 and not paused:
-		crossfade = maxf(0,crossfade-dt)
-		var progress := 1.0-crossfade/0.42
-		music.volume_db = T.MUSIC_DB+linear_to_db(maxf(0.025,sin(progress*PI*0.5)))
-		music_tail.volume_db = T.MUSIC_DB+linear_to_db(maxf(0.025,cos(progress*PI*0.5)))
-		if crossfade == 0:
-			music_tail.stop()
 	if not paused:
 		combat_clock += dt
 	var impact := Vector2.ZERO
@@ -1237,11 +1220,9 @@ func next_stage() -> void:
 		mode = "win"
 		set_music("win")
 		clear_input()
-		music.pitch_scale = 1.0
 		save_record()
 		return
 	prepare_stage(stage+1)
-	music.pitch_scale = 1.0 + stage*0.035
 	mode = "play"
 
 func save_record() -> void:
@@ -1261,9 +1242,6 @@ func build_audio() -> void:
 	music.bus = &"Mezcla"
 	music.volume_db = T.MUSIC_DB
 	add_child(music)
-	music_tail = AudioStreamPlayer.new()
-	music_tail.bus = &"Mezcla"
-	add_child(music_tail)
 	air = AudioStreamPlayer.new()
 	air.bus = &"Mezcla"
 	add_child(air)
@@ -1306,25 +1284,15 @@ func play_impact(kind: String, defeated: bool) -> void:
 	player.play()
 
 func set_music(track: String) -> void:
-	if track == music_id:
-		return
-	if track in ["over","win","menu"] and air != null:
+	if track in ["over", "win", "menu"] and air != null:
 		air.stop()
-	if not soundtrack.has(track):
-		var stream: AudioStreamOggVorbis = load("res://assets/audio/"+track+".ogg")
-		stream.loop = true
-		soundtrack[track] = stream
-	if music.playing and music.stream != null:
-		music_tail.stream = music.stream
-		music_tail.stream_paused = false
-		music_tail.volume_db = music.volume_db
-		music_tail.play(music.get_playback_position())
-		crossfade = 0.42
-		music.volume_db = T.MUSIC_DB-22
 	music_id = track
-	music.stream = soundtrack[track]
-	music.stream_paused = false
-	music.play()
+	# Keep the same playhead from the title through every game state.
+	if music.stream == null:
+		var theme := preload("res://assets/audio/music1.mp3") as AudioStreamMP3
+		theme.loop = true
+		music.stream = theme
+		music.play()
 
 func footstep() -> void:
 	var speaker: AudioStreamPlayer = voice[voice_cursor % (voice.size()-2)]
