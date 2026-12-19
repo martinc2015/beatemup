@@ -32,6 +32,7 @@ const CONTROL_ROWS := [
 	["Pausar o reanudar", "Espacio / Esc / P"],
 	["Reiniciar desde pausa o resultados", "R"],
 	["Cambiar FPS / pantalla / audio", "F10 / F11 / M"],
+	["Navegar el menú y la pausa", "Tab o flechas · Enter para elegir"],
 ]
 const NIGHT = Color("#151724")
 const INK = Color("#181629")
@@ -46,6 +47,8 @@ var background := false
 var display := SystemFont.new()
 var small := SystemFont.new()
 var buttons: Dictionary = {}
+var button_mode := ""
+var menu_focus := -1
 var width_cache: Dictionary = {}
 var grade_rect: ColorRect
 var pointer := Vector2(-100,-100)
@@ -79,14 +82,40 @@ func _input(event: InputEvent) -> void:
 		pointer = make_input_local(event).position
 		for box in buttons:
 			if box.has_point(pointer):
+				menu_focus = -1
 				buttons[box].call()
 				get_viewport().set_input_as_handled()
 				return
+
+func handle_menu_key(event: InputEventKey) -> bool:
+	if game.mode != button_mode or buttons.is_empty():
+		return false
+	var key := event.physical_keycode
+	var direction := 0
+	match key:
+		KEY_TAB: direction = -1 if event.shift_pressed else 1
+		KEY_LEFT, KEY_UP: direction = -1
+		KEY_RIGHT, KEY_DOWN: direction = 1
+	if direction != 0:
+		if menu_focus < 0:
+			menu_focus = 0 if direction > 0 else buttons.size() - 1
+		else:
+			menu_focus = posmod(menu_focus + direction, buttons.size())
+		return true
+	if key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and menu_focus >= 0 and menu_focus < buttons.size():
+		var action: Callable = buttons.values()[menu_focus]
+		menu_focus = -1
+		action.call()
+		return true
+	return false
 
 func _draw() -> void:
 	if background:
 		draw_scene()
 		return
+	if button_mode != game.mode:
+		button_mode = game.mode
+		menu_focus = -1
 	buttons.clear()
 	if grade_rect != null and not background:
 		grade_rect.visible = game.quality == 2
@@ -151,10 +180,13 @@ func outline(x: float,y: float,w: float,h: float,col: Color) -> void:
 	draw_rect(Rect2(x,y,w,h),col,false)
 
 func button(box: Rect2, title: String, action: Callable, primary: bool=false) -> void:
-	var hot := box.has_point(pointer)
+	var focused := menu_focus == buttons.size()
+	var hot := box.has_point(pointer) or focused
 	var color := (MINT if hot else WARM) if primary else (Color("#344954") if hot else Color("#203440"))
 	draw_rect(box.grow(2),NIGHT)
 	draw_rect(box,color)
+	if focused:
+		draw_rect(box.grow(2), MINT, false, 2.0)
 	draw_rect(box, MINT if hot else (Color("#ffd49b") if primary else Color("#55717a")),false)
 	center(title,box.get_center().x,box.get_center().y+4,13,INK if primary else PAPER,true)
 	buttons[box] = action

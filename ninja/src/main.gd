@@ -103,7 +103,6 @@ func _ready() -> void:
 	qa_session = OS.has_feature("editor") and options.has("--qa")
 	no_save = qa_session or options.has("--no-save")
 	mute_lock = options.has("--mute") or qa_session
-	AudioServer.set_bus_mute(0,muted or mute_lock)
 	clear_input()
 	bind("left", [KEY_LEFT, KEY_A])
 	bind("right", [KEY_RIGHT, KEY_D])
@@ -144,6 +143,7 @@ func _ready() -> void:
 	add_child(we)
 	if not no_save:
 		load_settings()
+	AudioServer.set_bus_mute(0, muted or mute_lock)
 	var data := ConfigFile.new()
 	if data.load("user://partida.cfg") == OK:
 		best = int(data.get_value("score","record",0))
@@ -251,6 +251,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action("right"):
 			update_run(1, event.pressed)
 	if event.pressed:
+		if mode in ["title", "pause"] and view.handle_menu_key(event):
+			get_viewport().set_input_as_handled()
+			return
 		if mode == "play":
 			for action in ["jump","attack","special","dodge","shuriken"]:
 				if event.is_action_pressed(action):
@@ -457,6 +460,7 @@ func load_settings() -> void:
 	res_index = clampi(config.get_value("display", "resolution", 0), 0, WINDOW_SIZES.size() - 1)
 	fullscreen = config.get_value("display", "fullscreen", fullscreen) == true
 	mix_volume_db = clampf(config.get_value("preferences", "volume_db", 0.0), -12.0, 6.0)
+	muted = config.get_value("preferences", "muted", false) == true
 	hero_style = clampi(config.get_value("preferences", "style", 0), 0, 1)
 	Engine.max_fps = fps_limit
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if fps_limit == 60 else DisplayServer.VSYNC_DISABLED)
@@ -475,12 +479,14 @@ func save_settings() -> void:
 	config.set_value("display", "resolution", res_index)
 	config.set_value("display", "fullscreen", fullscreen)
 	config.set_value("preferences", "volume_db", mix_volume_db)
+	config.set_value("preferences", "muted", muted)
 	config.set_value("preferences", "style", hero_style)
 	config.save(SETTINGS_FILE)
 
 func toggle_sound() -> void:
 	muted = not muted
-	AudioServer.set_bus_mute(0,muted or mute_lock)
+	AudioServer.set_bus_mute(0, muted or mute_lock)
+	save_settings()
 	sound("menu")
 
 func prepare_stage(index: int) -> void:
