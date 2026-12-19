@@ -1,0 +1,9 @@
+Sombra del Eclipse — versión Web
+
+Extraé el ZIP dentro de la carpeta pública de tu hosting, o subilo tal cual si el servicio admite juegos HTML5 en ZIP.
+Mantené index.html y los demás archivos juntos, sin cambiar sus nombres. Abrí la URL de esa carpeta.
+Para probarlo localmente, abrí esa carpeta en una terminal, ejecutá python -m http.server 8000 y visitá http://localhost:8000/.
+
+El juego necesita un navegador con WebGL 2 y teclado. El hosting debe servir .wasm como application/wasm y .pck como application/octet-stream. La exportación funciona sin configurar encabezados COOP/COEP.
+
+Godot Engine — https://godotengine.org/license

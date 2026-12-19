@@ -1,0 +1,546 @@
+extends CharacterBody2D
+
+const T = preload("res://src/tuning.gd")
+const ATLAS = preload("res://assets/combat_big.png")
+const REN_ATLAS = preload("res://assets/scenery/ren.png")
+const GUARD_ATLAS = preload("res://assets/scenery/guard.png")
+const RANGER_ATLAS = preload("res://assets/scenery/ranger.png")
+const HEAVY_ATLAS = preload("res://assets/scenery/heavy.png")
+const REGENT_ATLAS = preload("res://assets/scenery/regent.png")
+const REN_FRAMES := {
+	"idle": [0, 1], "walk": [2, 3, 2, 3], "strike": [4, 5, 6],
+	"strike2": [1, 6, 0], "strike3": [4, 6, 5], "jump": [7], "dive": [8],
+	"hurt": [10], "down": [11], "tell": [4], "land": [6, 0],
+	"dodge": [7, 9, 6], "cast": [4, 5, 0], "special": [4, 5, 6, 0],
+}
+const ENEMY_FRAMES := {
+	"idle": [0], "walk": [1, 2], "strike": [3, 4, 5],
+	"strike2": [3, 4, 5], "strike3": [3, 4, 5], "jump": [6], "dive": [6],
+	"hurt": [7], "down": [8], "tell": [3], "land": [5, 0],
+	"dodge": [6, 0], "cast": [3, 4, 5], "special": [3, 4, 5],
+}
+const FRAMES = {
+	"idle": [0, 1], "walk": [2, 3, 4, 5], "strike": [6, 7, 8],
+	"strike2": [9, 10, 11], "strike3": [16, 17, 7], "jump": [12], "dive": [13],
+	"hurt": [14], "down": [15], "tell": [18, 19, 22], "land": [18, 0],
+	"dodge": [20,21,18], "cast": [6,23,19], "special": [22,17,23,11]
+}
+const RATES = {"idle": 3, "walk": 10, "strike": 13, "strike2": 13, "strike3": 15, "tell": 9, "land": 16, "dodge": 14, "cast": 17, "special": 12}
+
+var world
+var skin := 0
+var role := "hero"
+var approach_speed := T.ENEMY_SPEED
+var sprite: AnimatedSprite2D
+var health := T.PLAY_HEALTH
+var max_health := T.PLAY_HEALTH
+var state := "idle"
+var clock := 0.0
+var altitude := 0.0
+var lift := 0.0
+var elevation := 0.0
+var dodge_timer := 0.0
+var dodge_direction := Vector2.ZERO
+var evade_credit := false
+var facing := 1.0
+var invulnerable := 0.0
+var recovery := 0.0
+var combo := 0
+var buffered := 0.0
+var did_hit := false
+var retreat := 1.0
+var phase := 0
+var push := Vector2.ZERO
+var entry := 0.0
+var flash := 0.0
+var armor_delay := 0.0
+var reinforced := false
+var eclipse_phase := false
+var footmark := 0
+var unique_hits: Dictionary = {}
+var chosen_action := ""
+var echo_target := Vector2.ZERO
+var outline_sprite: Sprite2D
+var has_painted_art := false
+var outline_key := ""
+var outline_frame := -1
+
+static var sheets: Dictionary = {}
+
+func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 6
+	motion_mode = MOTION_MODE_FLOATING
+	var body := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(17, 10) if role != "boss" else Vector2(28, 16)
+	body.shape = shape
+	add_child(body)
+	sprite = AnimatedSprite2D.new()
+	has_painted_art = painted_atlas() != null
+	sprite.sprite_frames = frames_for_skin()
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.scale = Vector2.ONE * art_scale()
+	sprite.position.y = -96.0 * sprite.scale.y
+	add_child(sprite)
+	outline_sprite = Sprite2D.new()
+	outline_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	outline_sprite.modulate = Color(0.03,0.03,0.08,0.38)
+	add_child(outline_sprite)
+	move_child(outline_sprite,0)
+	sprite.play("idle")
+	reset_physics_interpolation()
+
+func art_scale() -> float:
+	match role:
+		"boss": return 0.54
+		"heavy": return 0.425
+		"hero": return 0.38
+	return 0.36
+
+func painted_atlas() -> Texture2D:
+	match role:
+		"hero": return REN_ATLAS
+		"guard", "runner", "duelist": return GUARD_ATLAS
+		"ranger": return RANGER_ATLAS
+		"heavy": return HEAVY_ATLAS
+		"boss": return [HEAVY_ATLAS, GUARD_ATLAS, RANGER_ATLAS, REGENT_ATLAS][world.stage]
+	return null
+
+func frames_for_skin() -> SpriteFrames:
+	var atlas := painted_atlas()
+	var index := atlas.get_rid().get_id() if atlas else -skin - 1
+	if sheets.has(index):
+		return sheets[index]
+	var poses: Dictionary = REN_FRAMES if role == "hero" else (ENEMY_FRAMES if atlas else FRAMES)
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	for name in poses:
+		frames.add_animation(name)
+		frames.set_animation_speed(name, RATES.get(name, 7))
+		frames.set_animation_loop(name, name in ["idle", "walk", "tell"])
+		for frame in poses[name]:
+			var region := AtlasTexture.new()
+			region.atlas = atlas if atlas else ATLAS
+			region.filter_clip = true
+			region.region = Rect2((frame % 4) * 352, floori(frame / 4.0) * 352, 352, 352) if atlas else Rect2(frame * 264, skin * 264, 264, 264)
+			frames.add_frame(name, region)
+	sheets[index] = frames
+	return frames
+
+func sim(dt: float) -> void:
+	if elevation > 10 and altitude < 1:
+		position.y += world.carry_platform(position,dt)
+	invulnerable = maxf(invulnerable - dt, 0)
+	recovery = maxf(recovery - dt, 0)
+	buffered = maxf(buffered - dt, 0)
+	flash = maxf(flash - dt, 0)
+	dodge_timer = maxf(dodge_timer-dt,0)
+	armor_delay = maxf(armor_delay-dt,0)
+	clock += dt
+	if role == "hero":
+		hero_step(dt)
+	else:
+		enemy_step(dt)
+	if altitude > 0 or lift != 0:
+		lift -= T.GRAVITY * dt
+		altitude += lift * dt
+		if altitude <= 0:
+			altitude = 0
+			lift = 0
+			world.land_fx(position)
+			if state == "jump":
+				set_state("idle")
+			elif state == "dive":
+				set_state("land")
+	collision_mask = 4 if altitude+elevation > 23 else 6
+	velocity += push
+	push = push.move_toward(Vector2.ZERO, 340 * dt)
+	var previous_position := position
+	move_and_slide()
+	var travel_speed := previous_position.distance_to(position) / dt
+	var corrected: Vector2 = world.constrain(position, role, entry > 0)
+	if absf(corrected.x-position.x)>0.05 and absf(push.x)>60:
+		world.particles(corrected-Vector2(0,7),Color("#d5ab8b"),5)
+	if corrected.x != position.x:
+		push.x = 0
+	if corrected.y != position.y:
+		push.y = 0
+	position = corrected
+	elevation = move_toward(elevation,world.height_at(position),122*dt)
+	refresh_sprite(travel_speed)
+
+func refresh_sprite(travel_speed: float = 0.0) -> void:
+	var art: String = state
+	if state == "attack":
+		art = ["strike", "strike2", "strike3"][combo]
+	elif state == "strike":
+		art = "strike3"
+	elif state in ["approach","retreat"]:
+		art = "walk" if travel_speed > 6.0 else "idle"
+	elif state == "enter":
+		art = "jump" if altitude > 0 else ("walk" if travel_speed > 6.0 else "idle")
+	if not sprite.sprite_frames.has_animation(art):
+		art = "idle"
+	if sprite.animation != art:
+		sprite.play(art)
+	var base_scale := art_scale()
+	var juice_y := 1.0
+	var juice_x := 1.0
+	if state == "jump":
+		juice_y = 1.09 if lift > 0 else 0.95
+		juice_x = 0.95 if lift > 0 else 1.04
+	elif state == "land":
+		var rec := clampf(clock/0.10,0.0,1.0)
+		juice_y = lerpf(0.86,1.0,rec)
+		juice_x = lerpf(1.13,1.0,rec)
+	elif state == "attack":
+		juice_x = 1.05
+		juice_y = 0.97
+	var lane_scale := lerpf(0.84,1.14,clampf((position.y-158.0)/139.0,0.0,1.0))
+	sprite.scale = Vector2(base_scale*juice_x*lane_scale,base_scale*juice_y*lane_scale)
+	sprite.position.y = -96.0 * sprite.scale.y - altitude-elevation
+	sprite.flip_h = facing < 0
+	if sprite.animation != outline_key or sprite.frame != outline_frame:
+		outline_key = sprite.animation
+		outline_frame = sprite.frame
+		outline_sprite.texture = sprite.sprite_frames.get_frame_texture(sprite.animation,sprite.frame) if sprite.sprite_frames.has_animation(sprite.animation) else null
+	outline_sprite.flip_h = sprite.flip_h
+	outline_sprite.visible = not has_painted_art or state == "dodge"
+	outline_sprite.scale = sprite.scale*(1.21 if state == "dodge" else 1.09)
+	outline_sprite.position = Vector2(facing*1.1,sprite.position.y+0.6)
+	outline_sprite.modulate.a = 0.6 if state == "dodge" else (0.15 if flash > 0 else 0.38)
+	if art == "walk":
+		if role == "hero" and sprite.frame != footmark and sprite.frame in [1,3] and velocity.length() > 35:
+			world.footstep()
+		footmark = sprite.frame
+		sprite.speed_scale = clampf(travel_speed / (T.SPEED if role == "hero" else approach_speed), 0.45, 1.85 if role == "hero" else 1.45)
+	else:
+		sprite.speed_scale = 1.0
+	sprite.modulate = Color(2.2,1.75,1.25) if flash > 0 else Color.WHITE
+	if flash <= 0 and role == "duelist":
+		sprite.modulate = Color(1.10,0.96,0.90)
+	elif flash <= 0 and role == "ranger":
+		sprite.modulate = Color(0.92,1.0,1.06)
+	elif flash <= 0 and role == "heavy":
+		sprite.modulate = Color(1.06,0.94,0.92)
+	elif flash <= 0 and role == "runner":
+		sprite.modulate = Color(0.64,1.0,1.31)
+	elif flash <= 0 and role == "boss":
+		sprite.modulate = [Color("#ffe4bb"),Color(0.85,1.05,1.15),Color(0.74,1.05,1.19),Color.WHITE][world.stage]
+	elif flash <= 0 and role == "hero" and world.hero_style == 1:
+		sprite.modulate = Color(1.13,0.9,0.89)
+	if reinforced and flash <= 0:
+		sprite.modulate = Color(1.26,0.88,0.80)
+	if role == "hero" and flash <= 0 and invulnerable > 0.12 and state != "down":
+		sprite.modulate.a = 0.69 + 0.31 * (0.5+0.5*cos(invulnerable*32))
+	queue_redraw()
+
+func set_state(next: String) -> void:
+	state = next
+	clock = 0
+	did_hit = false
+	unique_hits.clear()
+
+func hero_action(action: String) -> void:
+	if state in ["hurt","down"]:
+		return
+	if action == "dodge" and dodge_timer <= 0 and state in ["idle","walk","attack","land","jump"]:
+		var move := Input.get_vector("left","right","up","down")
+		dodge_direction = move if not move.is_zero_approx() else Vector2(facing,0)
+		if absf(move.x)>0.1:
+			facing = signf(move.x)
+		dodge_timer = T.DODGE_COOLDOWN
+		invulnerable = maxf(invulnerable,T.DODGE_TIME-0.015)
+		evade_credit = true
+		buffered = 0
+		set_state("dodge")
+		world.stats.dodges += 1
+		world.sound("dodge")
+		world.particles(position-Vector2(0,elevation),Color("#ad9cb3"),10)
+		return
+	if action == "attack":
+		if state in ["jump","dive"] and (altitude > 0 or lift > 0):
+			if state != "dive":
+				set_state("dive")
+				world.sound("dive")
+		elif state == "attack":
+			buffered = T.COMBO_QUEUE
+		elif state in ["idle","walk"]:
+			combo = 0
+			set_state("attack")
+			world.sound("swing")
+	elif action == "jump" and altitude == 0 and state in ["idle","walk"]:
+		set_state("jump")
+		lift = T.JUMP_SPEED
+		world.sound("jump")
+	elif action == "special" and altitude == 0 and state in ["idle","walk","attack"] and world.focus >= T.FOCUS_COST:
+		world.focus -= T.FOCUS_COST
+		world.stats.specials += 1
+		buffered = 0
+		invulnerable = maxf(invulnerable,0.44)
+		set_state("special")
+		world.sound("special")
+		world.particles(position-Vector2(0,30+altitude+elevation),Color("#99dfcd"),16)
+	elif action == "shuriken" and state in ["idle","walk","jump"] and world.stars>0:
+		set_state("cast")
+
+func hero_step(dt: float) -> void:
+	var motion: Vector2 = Input.get_vector("left","right","up","down")
+	var target := Vector2(motion.x, motion.y * T.DEPTH_SPEED) * T.SPEED * (1.14 if world.hero_style == 0 else (0.92 if world.hero_style == 1 else 1.0))
+	if state in ["idle","walk","jump"]:
+		if absf(motion.x) > 0.01:
+			facing = signf(motion.x)
+		if altitude <= 0 and lift == 0:
+			if world.run_direction != 0 and world.run_direction == signf(motion.x):
+				target.x *= T.RUN_MULTIPLIER
+			var next := "walk" if not motion.is_zero_approx() else "idle"
+			if next != state:
+				set_state(next)
+	elif state == "dive":
+		target = Vector2(facing * T.DIVE_SPEED, target.y * 0.65)
+		if lift > -42:
+			lift = move_toward(lift,-42,350*dt)
+		if altitude < 44 and not did_hit:
+			did_hit = world.strike(self, T.DIVE_REACH, T.DIVE_LANE, T.DIVE_DAMAGE, 79.0, "dive") > 0
+	elif state == "attack":
+		target *= 0.12
+		if clock < T.ATTACK_HIT * 0.5 and absf(motion.x) > 0.5:
+			facing = signf(motion.x)
+		if combo == 2 and clock < 0.145:
+			target.x += facing * 75
+		if clock >= T.ATTACK_HIT - (0.014 if world.hero_style == 0 else 0.0) + (0.031 if combo == 2 else 0.0) and not did_hit:
+			did_hit = true
+			world.slash(self, combo)
+			world.strike(self, T.COMBO_REACH[combo] + (6.0 if world.hero_style == 1 and combo == 2 else 0.0), T.COMBO_LANE, (3 if world.hero_style == 1 else 2) if combo == 2 else 1, (88.0 if combo == 2 and world.hero_style == 1 else 73.0) if combo == 2 else 22.0, "finisher" if combo == 2 else "combo")
+		if clock >= T.ATTACK_TIME + (0.055 if combo == 2 else 0.0):
+			if buffered > 0 and combo < 2:
+				combo += 1
+				buffered = 0
+				set_state("attack")
+				world.sound("swing")
+			else:
+				buffered = 0
+				set_state("idle")
+	elif state == "special":
+		target = Vector2.ZERO
+		if not did_hit and clock > 0.13:
+			did_hit = true
+			world.slash(self, 3)
+			world.strike(self, T.SPECIAL_RADIUS, 31, 3, 100.0, "special")
+		if clock > 0.43:
+			set_state("idle")
+	elif state == "dodge":
+		target = dodge_direction*T.DODGE_SPEED
+		if int(clock*90.0)%4 == 0:
+			world.dodge_trace(self)
+		if clock >= T.DODGE_TIME:
+			set_state("idle")
+	elif state == "cast":
+		target *= 0.43
+		if not did_hit and clock > 0.065:
+			did_hit = true
+			world.throw_star(self)
+		if clock > 0.19:
+			set_state("jump" if altitude > 0 else "idle")
+	elif state == "land":
+		target.x = facing*42.0*(1.0-minf(1.0,clock/0.10))
+		if clock > 0.10:
+			set_state("idle")
+	elif state == "hurt":
+		target = Vector2.ZERO
+		if clock > 0.24:
+			set_state("idle")
+	elif state == "down":
+		target = Vector2.ZERO
+	velocity = (velocity - push).move_toward(target, T.ACCEL * dt)
+
+func enemy_step(dt: float) -> void:
+	var hero = world.hero
+	var delta: Vector2 = hero.position - position
+	var target := Vector2.ZERO
+	if state == "down":
+		if clock > 0.45 and altitude <= 0:
+			world.defeated(self)
+			queue_free()
+	elif state == "hurt":
+		if clock > (0.14 if role == "boss" else 0.22):
+			set_state("approach")
+	elif state == "enter":
+		target.x = facing * (160 if entry > 0.45 else 78)
+		entry -= dt
+		if entry <= 0:
+			set_state("approach")
+	elif state == "tell":
+		var windup := T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP
+		if chosen_action == "echo" and role == "boss" and clock >= 0.30 and not did_hit:
+			did_hit = true
+			world.echo_cue(self)
+		if clock >= windup:
+			set_state("strike")
+			world.sound("warning" if role == "boss" else "swing")
+	elif state == "strike":
+		if chosen_action == "ram" and clock < 0.36:
+			target.x = facing * (177 if role == "boss" else 161)
+		if clock > 0.09 and (not did_hit or chosen_action == "ram"):
+			if not did_hit and chosen_action == "shot":
+				world.fire(self)
+			elif not did_hit and chosen_action == "pulse":
+				world.boss_warning(self)
+			elif not did_hit and chosen_action == "rain":
+				world.rain_blades(self)
+			elif not did_hit and chosen_action == "echo":
+				world.shadow_step(self)
+			elif not did_hit and chosen_action == "sweep":
+				world.slash(self,3)
+				world.strike(self,67 if role == "boss" else 39,29 if role == "boss" else 17,2 if role == "boss" else 1,87,"enemy_sweep")
+			elif chosen_action in ["ram","melee"]:
+				world.strike(self, 55 if role == "boss" else 29, 16 if role == "boss" else 11, 2 if role == "boss" else 1, 72, "enemy")
+			did_hit = true
+		if clock > (0.48 if role == "boss" else 0.31):
+			recovery = (1.30 if chosen_action == "ram" else 1.02) if role == "boss" else 0.58
+			set_state("retreat")
+	elif state == "retreat":
+		if absf(delta.x) < 62 and clock < 0.23:
+			target.x = -facing*34
+			var screen: float = position.x-world.camera_x
+			if role == "boss" and (screen < 40 or screen > 600):
+				target.x = 0
+				target.y = 51 if position.y < 231 else -51
+			else:
+				target.y = retreat*27
+		if clock > (0.40 if role == "boss" and chosen_action == "ram" else 0.32):
+			set_state("approach")
+	else:
+		if absf(delta.x) > 4:
+			facing = signf(delta.x)
+		var ranged := role == "ranger"
+		var reach := 120.0 if ranged else (68.0 if role == "runner" else (62.0 if role == "boss" else 27.0))
+		var speed := approach_speed * (1.32 if role in ["runner","duelist"] else (0.89 if role == "boss" else (0.82 if role == "heavy" else 1.0)))
+		var lane := 12.0 if ranged else 13.0
+		if role == "duelist" and absf(delta.x) > 44.0:
+			var flank := signf(232.0-position.y) if position.y < 171 or position.y > 278 else retreat
+			delta.y += flank*27
+		if absf(delta.y) > lane - 4:
+			target.y = signf(delta.y) * speed * 0.72
+		if absf(delta.x) > reach - 4:
+			target.x = signf(delta.x) * speed
+		elif ranged and absf(delta.x) < 46:
+			target.x = -facing * speed * 1.05
+		if role == "guard":
+			target.x = signf(delta.x) * clampf((absf(delta.x) - reach + 4.0) * 10.0, 0.0, speed)
+			target.y = signf(delta.y) * clampf((absf(delta.y) - lane + 4.0) * 9.0, 0.0, speed * 0.72)
+		var shooting_space := not ranged or absf(delta.x) >= 32
+		if shooting_space and absf(delta.x) <= reach and absf(delta.y) <= lane and recovery == 0 and hero.health > 0 and absf(hero.elevation-elevation) < 22 and world.can_attack(self):
+			chosen_action = "shot" if ranged else "melee"
+			if role == "boss":
+				var pattern: Array = world.BOSS_PATTERNS[world.stage]
+				chosen_action = pattern[phase % pattern.size()]
+				if eclipse_phase and phase%3 == 2:
+					chosen_action = "echo" if phase%2 == 0 else "rain"
+				elif reinforced and phase % 4 == 3:
+					chosen_action = "rain" if world.stage >= 2 else "sweep"
+				phase += 1
+			elif role == "runner":
+				chosen_action = "ram"
+			elif role == "duelist" and phase%2 == 1:
+				chosen_action = "sweep"
+			if role == "duelist":
+				phase += 1
+			set_state("tell")
+			if role == "boss":
+				world.sound("warning")
+	if role != "boss" and state == "approach":
+		var spacing: Vector2 = world.separation(self)
+		if role == "guard":
+			spacing.x = 0.0
+		target += spacing
+	if state in ["approach","idle"]:
+		if role == "guard":
+			target = world.steer_guard(position, target, hero.position)
+		elif absf(target.x) > 2.0:
+			var direction: Vector2 = world.steer(position,target)
+			if absf(direction.y) == 1.0 and absf(direction.x) < 0.5:
+				target = direction * maxf(35.0, target.length())
+	velocity = (velocity - push).move_toward(target, (580 if role == "runner" else 390) * dt)
+
+func receive(damage: int, knock: Vector2, airborne: bool = false) -> bool:
+	if health <= 0 or entry > 0 or (role == "hero" and (invulnerable > 0 or (altitude > 14 and not airborne))):
+		return false
+	var guarded := role == "heavy" and state in ["approach","tell","idle"]
+	var parry := role == "duelist" and state == "tell" and clock > 0.10
+	if (guarded or parry) and damage == 1 and armor_delay == 0 and knock.x*facing < 0:
+		armor_delay = 1.35 if parry else 1.2
+		world.particles(position-Vector2(0,24),Color("#b2d6dc"),8)
+		world.sound("guard")
+		return false
+	health = maxi(0, health-damage)
+	if role == "boss" and not reinforced and health > 0 and health*2 <= max_health:
+		reinforced = true
+		world.particles(position-Vector2(0,32),Color("#ff9b6e"),22)
+		world.sound("warning")
+	if role == "boss" and world.stage == 3 and not eclipse_phase and health > 0 and health*3 <= max_health:
+		eclipse_phase = true
+		world.particles(position-Vector2(0,32),Color("#bf8de4"),24)
+		world.sound("boss")
+	push = knock
+	flash = 0.105
+	if role == "hero":
+		invulnerable = T.HERO_INVULN
+	if health <= 0:
+		set_state("down")
+	elif role != "boss" or state not in ["tell","strike"]:
+		set_state("hurt")
+	else:
+		push *= 0.30
+	refresh_sprite()
+	return true
+
+func _draw() -> void:
+	var contact := 1.0 - minf(altitude * 0.009, 0.57)
+	var width := (31.0 if role == "boss" else (23.0 if role == "heavy" else 19.0)) * contact
+	draw_set_transform(Vector2(0,1-elevation),0,Vector2(width, 4.3))
+	draw_circle(Vector2.ZERO, 1.24, Color(0.07,0.07,0.12,0.12 * contact), true, -1.0, true)
+	draw_circle(Vector2.ZERO, 1.0, Color(0.07,0.07,0.12,0.29 * contact), true, -1.0, true)
+	draw_set_transform(Vector2.ZERO)
+	if role == "boss":
+		var aura := Color("#bf8de4") if eclipse_phase else (Color("#ff9b6e") if reinforced else Color("#ffd29b"))
+		draw_circle(Vector2(0,-38),36+6*sin(clock*14.0),Color(aura,0.13))
+		draw_arc(Vector2(0,-38),42+5*sin(clock*14.0),0,TAU,26,Color(aura,0.35),1)
+	if state == "tell":
+		var t := 0.45 + 0.55 * sin(clock*30)
+		var tell_col := Color(1,0.51,0.27)
+		if chosen_action == "rain":
+			tell_col = Color(0.62,0.85,1.0)
+		elif chosen_action == "echo":
+			tell_col = Color(0.89,0.65,0.96)
+		elif chosen_action == "ram":
+			tell_col = Color(1.0,0.32,0.24)
+		elif chosen_action == "shot":
+			tell_col = Color(1.0,0.80,0.45)
+		draw_arc(Vector2(0,-30), 22 if role == "boss" else 15, 0.0, TAU, 16, Color(tell_col,0.45+t*0.35), 1)
+		if chosen_action == "shot" and role != "boss":
+			draw_line(Vector2(facing*10,-14),Vector2(facing*51,-14),Color(0.98,0.64,0.51,t*0.52),1)
+			draw_circle(Vector2(facing*11,-14),2,Color("#fff1be"))
+		if chosen_action == "ram" and role == "runner":
+			var trail := Vector2(11*facing,2)
+			draw_line(trail,trail+Vector2(31*facing,0),Color(1,0.57,0.34,0.45+t*0.3),2)
+		if role == "boss":
+			var cue := Color("#ffad74") if chosen_action == "ram" else (Color("#9be6a8") if chosen_action == "echo" else (Color("#ffbf7a") if chosen_action == "pulse" else (Color("#ffd36a") if chosen_action == "rain" else Color("#bde1b2"))))
+			if chosen_action == "pulse":
+				draw_arc(Vector2(0,-22),18+20*t,0,TAU,22,Color("#ffbf7a",0.28+t*0.32),2)
+			elif chosen_action == "echo":
+				draw_arc(Vector2(0,-22),16+16*t,0,TAU,22,Color("#9be6a8",0.30+t*0.34),2)
+			elif chosen_action == "ram":
+				draw_line(Vector2(facing*10,-18),Vector2(facing*(58+18*t),-18),Color("#ff8a6a",0.25+t*0.45),3)
+			elif chosen_action == "rain":
+				for n in range(3):
+					draw_line(Vector2(-18+n*18,-70+t*10),Vector2(-14+n*18,-52+t*10),Color("#ffd36a",0.25+t*0.35),2)
+			for n in range(3):
+				var offset := Vector2(facing*(22+n*7),-3)
+				draw_polyline(PackedVector2Array([offset+Vector2(0,-3),offset+Vector2(4*facing,0),offset+Vector2(0,3)]),Color(cue,0.48+t*0.46),1)
+	elif state == "special":
+		var spec_frac := clampf(clock/0.43,0.0,1.0)
+		draw_arc(Vector2(0,-24),20+26*spec_frac,0,TAU,26,Color(0.6,0.9,0.8,(1.0-spec_frac)*0.8),2)
+	elif role == "boss" and state == "retreat":
+		draw_arc(Vector2.ZERO,17,0.0,TAU,18,Color("#a8e4c8"),1)
