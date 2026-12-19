@@ -18,7 +18,21 @@ const SECTOR_ART := {
 const FLOOR_TILE_WIDTH := 560.0
 const FLOOR_BACK := 156.0
 const FLOOR_EDGE := 316.0
-const NUMPAD_CONTROLS := "NUMPAD   0 PEGAR   . SALTAR   1 ESQUIVAR   INTRO SHURIKEN   3 TÉCNICA"
+const CONTROL_ROWS := [
+	["Moverse y cambiar de carril", "Flechas o WASD"],
+	["Correr", "Doble toque y sostené Izq./Der. o A/D"],
+	["Atacar y encadenar golpes", "Z / J / 0 numérico"],
+	["Saltar", "X / K / punto normal o numérico"],
+	["Atacar en el aire", "Ataque durante un salto"],
+	["Esquivar", "V / Shift / 1 numérico"],
+	["Lanzar shuriken", "Enter normal o numérico / F / U"],
+	["Usar técnica con concentración", "C / L / 3 numérico"],
+	["Recoger un objeto cercano", "E"],
+	["Iniciar, reanudar o continuar", "Espacio / Enter normal o numérico"],
+	["Pausar o reanudar", "Espacio / Esc / P"],
+	["Reiniciar desde pausa o resultados", "R"],
+	["Cambiar FPS / pantalla / audio", "F10 / F11 / M"],
+]
 const NIGHT = Color("#151724")
 const INK = Color("#181629")
 const PAPER = Color("#fff0ce")
@@ -85,6 +99,9 @@ func _draw() -> void:
 	if game.mode == "options":
 		draw_options()
 		return
+	if game.mode == "controls":
+		draw_controls()
+		return
 	draw_world_fx()
 	draw_texture(VIGNETTE,Vector2.ZERO,Color(1,1,1,0.38))
 	# grano de textura retirado: lo provee el shader de grado (iteracion 99)
@@ -111,7 +128,7 @@ func _draw() -> void:
 	if game.fade > 0.01:
 		block(0,0,640,360,Color(0,0,0,game.fade))
 	match game.mode:
-		"pause": draw_dialog("PARTIDA EN PAUSA","ESPACIO REANUDA  /  F11 PANTALLA  /  M AUDIO","Reanudar",game.pause)
+		"pause": draw_dialog("PARTIDA EN PAUSA","","Reanudar",game.pause)
 		"over": draw_dialog("FIN DE LA PARTIDA","PUNTOS  %08d" % game.score,"Volver a jugar",game.begin)
 		"clear": draw_dialog("SECTOR LIBERADO","%s   /   %02d s   /   +%d" % [game.NAMES[game.stage],int(game.sector_time),game.clear_bonus],"Continuar",game.next_stage)
 		"win": draw_dialog("EL ECLIPSE TERMINÓ","PUNTOS  %08d   /   RÉCORD  %08d" % [game.score,game.best],"Nueva partida",game.begin)
@@ -441,12 +458,6 @@ func draw_prompts() -> void:
 				draw_line(Vector2(gate,182),Vector2(gate,296),Color(MINT,0.35),2)
 				for i in range(5):
 					block(gate-5,189+i*22,11,2,Color(MINT,0.6))
-	if game.stage == 0 and game.wave == 0 and not game.active and game.hero.position.x < 155:
-		block(27,242,506,50,Color("#252033e8"))
-		text("Z KATANA   X SALTO   ENTER SHURIKEN   V ESQUIVA   C TÉCNICA",Vector2(36,256),10,PAPER)
-		text("DOBLE ← / → CORRER   E RECOGER   ESPACIO PAUSA",Vector2(36,270),10,PAPER)
-		text(NUMPAD_CONTROLS,Vector2(36,284),10,MINT)
-
 func draw_title() -> void:
 	var moment := Time.get_ticks_msec() / 1000.0
 	draw_texture_rect(COVER, Rect2(-5 - 4 * sin(moment * 0.21), -2, 650, 366), false)
@@ -458,19 +469,16 @@ func draw_title() -> void:
 	block(34, 50, 42, 2, WARM)
 	text("SOMBRA", Vector2(32, 100), 56, PAPER, true)
 	text("DEL ECLIPSE", Vector2(35, 139), 37, WARM, true)
-	button(Rect2(35, 153, 264, 34), "Jugar  ·  Espacio", game.begin, true)
+	button(Rect2(35, 153, 264, 34), "Jugar", game.begin, true)
 
-	button(Rect2(35, 194, 128, 27), "Sectores", game.open_sectors)
-	button(Rect2(171, 194, 128, 27), "Opciones", game.open_options.bind("title"))
+	button(Rect2(35, 194, 82, 27), "Sectores", game.open_sectors)
+	button(Rect2(126, 194, 82, 27), "Controles", game.open_submenu.bind("controls"))
+	button(Rect2(217, 194, 82, 27), "Opciones", game.open_submenu.bind("options"))
 	text("ESTILO DE COMBATE", Vector2(36, 243), 10, SOFT, true)
 	button(Rect2(35, 250, 128, 27), "1  Sombra veloz", game.set_style.bind(0), game.hero_style == 0)
 	button(Rect2(171, 250, 128, 27), "2  Eclipse pesado", game.set_style.bind(1), game.hero_style == 1)
 	text("RÉCORD %08d" % game.best, Vector2(36, 301), 10, MINT)
-	text("M  AUDIO %s" % ("NO" if game.muted or game.mute_lock else "SÍ"), Vector2(202, 301), 10, SOFT)
-	block(0, 322, 640, 38, Color("#101b27ee"))
-	block(34, 322, 572, 1, Color("#a57b57a0"))
-	center("FLECHAS / WASD   DOBLE ← / → CORRER   Z KATANA   X SALTO   ENTER SHURIKEN", 320, 337, 10, PAPER)
-	center(NUMPAD_CONTROLS, 320, 352, 10, MINT)
+	text("AUDIO %s" % ("NO" if game.muted or game.mute_lock else "SÍ"), Vector2(202, 301), 10, SOFT)
 
 func draw_dialog(title: String,message: String,label: String,action: Callable) -> void:
 	block(0,0,640,360,Color("#0a162bc0"))
@@ -485,14 +493,30 @@ func draw_dialog(title: String,message: String,label: String,action: Callable) -
 	var primary_y := 191.0 if terminal else 171.0
 	button(Rect2(132,primary_y,376,32),label,action,true)
 	if game.mode == "pause":
-		button(Rect2(132,215,117,28),"Reiniciar  R",game.begin)
+		button(Rect2(132,215,117,28),"Reiniciar",game.begin)
 		button(Rect2(261,215,117,28),"Menú principal",game.to_title)
-		button(Rect2(391,215,117,28),"Opciones",game.open_options.bind("pause"))
-		center(NUMPAD_CONTROLS, 320, 266, 9, MINT)
-	elif game.mode == "clear":
-		text("Espacio para avanzar",Vector2(133,227),11,MINT)
-	else:
+		button(Rect2(391,215,117,28),"Opciones",game.open_submenu.bind("options"))
+		button(Rect2(132,252,376,24),"Controles",game.open_submenu.bind("controls"))
+	elif terminal:
 		button(Rect2(132,235,148,27),"Menú principal",game.to_title)
+
+func draw_controls() -> void:
+	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
+	block(0,0,640,360,Color("#101c28b0"))
+	text("CONTROLES", Vector2(28,48), 28, PAPER, true)
+	button(Rect2(525,22,87,27), "Volver", game.close_submenu)
+	block(24,65,592,260,Color("#101c28ec"))
+	outline(24,65,592,260,Color("#78929d"))
+	text("ACCIÓN", Vector2(40,85), 11, WARM, true)
+	text("TECLAS", Vector2(288,85), 11, WARM, true)
+	for index in CONTROL_ROWS.size():
+		var row: Array = CONTROL_ROWS[index]
+		var y := 92.0 + 17.0 * index
+		if index % 2 == 0:
+			block(32,y,576,17,Color("#233442"))
+		text(row[0], Vector2(40,y+12), 11, PAPER)
+		text(row[1], Vector2(288,y+12), 11, MINT)
+	text("Esc Volver", Vector2(28,344), 10, SOFT)
 
 func draw_sectors() -> void:
 	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
@@ -519,7 +543,7 @@ func draw_options() -> void:
 	block(24,65,420,259,Color("#101c28ec"))
 	outline(24,65,420,259,Color("#78929d"))
 	text("OPCIONES", Vector2(28,48), 28, PAPER, true)
-	button(Rect2(525,22,87,27), "Volver", game.close_options)
+	button(Rect2(525,22,87,27), "Volver", game.close_submenu)
 	var rates := "Sin límite" if game.fps_limit == 0 else "%d FPS" % game.fps_limit
 	option_row(1, "Resolución de ventana", game.res_label(), game.cycle_resolution)
 	option_row(2, "Límite de cuadros", rates, game.toggle_rate)

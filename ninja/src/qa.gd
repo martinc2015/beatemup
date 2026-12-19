@@ -135,7 +135,7 @@ func start() -> void:
 		game.open_sectors()
 	elif scenario == "options":
 		game.mode = "title"
-		game.open_options("title")
+		game.open_submenu("options")
 
 	if scenario == "projcover":
 		game.prepare_stage(0)

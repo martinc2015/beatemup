@@ -51,7 +51,7 @@ var hero_style := 0
 var quality := 2
 var res_index := 0
 var mix_volume_db := 0.0
-var options_return := "title"
+var submenu_return := "title"
 var rate_banner := 0.0
 var muted := false
 var mute_lock := false
@@ -264,8 +264,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F10: toggle_rate()
 			KEY_M: toggle_sound()
 			KEY_ESCAPE, KEY_P:
-				if mode == "options":
-					close_options()
+				if mode in ["options","controls"]:
+					close_submenu()
 				elif mode == "play" or mode == "pause":
 					pause()
 				elif mode != "title":
@@ -279,6 +279,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					pause()
 				elif mode == "clear":
 					next_stage()
+				elif mode == "controls":
+					close_submenu()
 			KEY_E:
 				if mode == "play":
 					actions.append("pickup")
@@ -407,14 +409,14 @@ func set_style(value: int) -> void:
 		save_settings()
 		sound("menu")
 
-func open_options(from_mode: String) -> void:
-	if mode in ["title","pause","options"]:
-		options_return = from_mode if mode == "pause" else "title"
-		mode = "options"
+func open_submenu(submenu: String) -> void:
+	if mode in ["title","pause"]:
+		submenu_return = mode
+		mode = submenu
 		sound("menu")
 
-func close_options() -> void:
-	mode = options_return
+func close_submenu() -> void:
+	mode = submenu_return
 	sound("menu")
 
 func cycle_quality() -> void:
@@ -533,7 +535,7 @@ func prepare_stage(index: int) -> void:
 func _process(dt: float) -> void:
 	rate_banner = maxf(0,rate_banner-dt)
 	fade = maxf(0.0,fade-dt*1.6)
-	var paused := mode == "pause" or (mode == "options" and options_return == "pause")
+	var paused := mode == "pause" or (mode in ["options","controls"] and submenu_return == "pause")
 	if crossfade > 0 and not paused:
 		crossfade = maxf(0,crossfade-dt)
 		var progress := 1.0-crossfade/0.42
@@ -781,7 +783,7 @@ func pickup_hint(pack: Dictionary) -> String:
 	if hero.health <= 0 or hero.altitude >= 11 or absf(delta.x) >= 38 or absf(delta.y) >= 25:
 		return ""
 	var problem := pickup_problem(pack)
-	return "E · RECOGER" if problem.is_empty() else problem
+	return "RECOGER" if problem.is_empty() else problem
 
 func pickup_problem(pack: Dictionary) -> String:
 	match pack.get("kind", "heal"):
