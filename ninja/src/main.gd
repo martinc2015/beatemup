@@ -11,9 +11,9 @@ const WINDOW_SIZES := [Vector2i(1152,648), Vector2i(1280,720), Vector2i(1920,108
 const SETTINGS_FILE := "user://opciones.cfg"
 const WAVES = [
 	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","runner"],["heavy","duelist","boss"]],
-	[["runner","guard","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","heavy","duelist","boss"]],
+	[["runner","duelist","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","heavy","duelist","boss"]],
 	[["ranger","runner","guard"],["duelist","ranger","heavy","runner"],["heavy","ranger","duelist"],["runner","heavy","ranger","boss"]],
-	[["heavy","ranger","runner"],["heavy","duelist","ranger","runner"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
+	[["heavy","ranger","runner"],["heavy","ranger","duelist","runner"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
 ]
 const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse"]]
 const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss"]

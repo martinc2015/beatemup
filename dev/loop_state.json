@@ -1,0 +1,89 @@
+{
+  "iterations_total": 10,
+  "dev_done": 10,
+  "qa_done": 10,
+  "history": [
+    {
+      "i": 1,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics tweaked forest_panorama.webp",
+      "qa": "qa jump code=0 problems=[]",
+      "ts": "2026-12-20T13:31:50"
+    },
+    {
+      "i": 2,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics tweaked storm_panorama.webp",
+      "qa": "qa boss1 code=0 problems=[]",
+      "ts": "2026-12-20T13:33:39"
+    },
+    {
+      "i": 3,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics tweaked sanctuary_panorama.webp",
+      "qa": "qa hazard code=0 problems=[]",
+      "ts": "2026-12-20T13:34:14"
+    },
+    {
+      "i": 4,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics tweaked coast_floor.webp",
+      "qa": "qa relic code=0 problems=[]",
+      "ts": "2026-12-20T13:34:49"
+    },
+    {
+      "i": 5,
+      "area": "audio",
+      "ok": true,
+      "dev": "audio regenerated code=0",
+      "qa": "qa combat code=0 problems=[] | compile=0",
+      "ts": "2026-12-20T13:35:47"
+    },
+    {
+      "i": 6,
+      "area": "audio",
+      "ok": true,
+      "dev": "audio regenerated code=0",
+      "qa": "qa jump code=0 problems=[]",
+      "ts": "2026-12-20T13:37:20"
+    },
+    {
+      "i": 7,
+      "area": "audio",
+      "ok": true,
+      "dev": "audio regenerated code=0",
+      "qa": "qa boss1 code=0 problems=[]",
+      "ts": "2026-12-20T13:38:18"
+    },
+    {
+      "i": 8,
+      "area": "content",
+      "ok": true,
+      "dev": "content wave tweaked (2)",
+      "qa": "qa hazard code=0 problems=[]",
+      "ts": "2026-12-20T13:38:52"
+    },
+    {
+      "i": 9,
+      "area": "content",
+      "ok": true,
+      "dev": "content wave tweaked (0)",
+      "qa": "qa relic code=0 problems=[]",
+      "ts": "2026-12-20T13:39:28"
+    },
+    {
+      "i": 10,
+      "area": "combat",
+      "ok": true,
+      "dev": "combat tuning const DODGE_COOLDOWN = 0.51 -> const DODGE_COOLDOWN = 0.50",
+      "qa": "qa combat code=0 problems=[] | compile=0",
+      "ts": "2026-12-20T13:40:03"
+    }
+  ],
+  "started_at": "2026-12-20T13:31:41",
+  "last": "2026-12-20T13:40:03"
+}
