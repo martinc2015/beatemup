@@ -207,7 +207,7 @@ func start() -> void:
 		game.projectiles.clear()
 		game.dangers.clear()
 		game.pending.clear()
-		game.active = true
+		game.active = false
 		# shot through tall prop lane (should be blocked)
 		game.projectiles.append({"p":Vector2(1180,280),"v":Vector2(-260,0),"age":0.0,"height":0.0})
 	start_x = game.hero.position.x
@@ -504,7 +504,7 @@ func play_bot() -> void:
 	if scenario == "regenterain":
 		# Phase A: cobertura de disparos en stage 3 (Regente) - tall prop blocks, open lane hits
 		if not shot_points.has("rr_setup"):
-			game.pending.clear(); game.enemies.clear(); game.dangers.clear(); game.active = true; game.banner = 0
+			game.pending.clear(); game.enemies.clear(); game.dangers.clear(); game.active = false; game.banner = 0
 			game.hero.invulnerable = 0.0
 			game.hero.flash = 0.0
 			game.projectiles.clear()
@@ -539,6 +539,8 @@ func play_bot() -> void:
 			game.hero.reset_physics_interpolation()
 			game.hero.health = game.hero.max_health
 			game.bank = 2
+			hero = game.hero
+			shot_points["rr_boss_start"] = {"second": test_time}
 			capture("rr_boss_start")
 		if test_time > 2.6 and not shot_points.has("rr_boss_start_done"):
 			shot_points["rr_boss_start_done"] = true
@@ -712,7 +714,7 @@ func pull_audio() -> void:
 		audio_pcm.encode_s16(offset+index*4+2,roundi(clampf(point.y,-1,1)*32767.0))
 
 func capture(label: String) -> void:
-	if nocapture or shot_points.has(label):
+	if shot_points.has(label):
 		return
 	shot_points[label] = {
 		"stage":game.stage,"wave":game.wave,"x":game.hero.position.x,"y":game.hero.position.y,

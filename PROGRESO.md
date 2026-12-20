@@ -109,3 +109,16 @@ inja/src/ sin reescribir el juego.
 - Depurar qa.gd/escenario egenterain (fase B no llega a materializar boss/rain en la corrida actual).
 - Sumar benchmark dev/fluidez.py comparativo antes/después en la misma máquina.
 - Mejorar arte/audio con pipeline de assets (Atlas/tiles/SFX) en una pasada dedicada con capturas comparativas.
+
+## 21-25 — Corrección regenterain + benchmark + mejoras visuales/contenido (Codex, 2026-12-20)
+
+- **Fix QA regenterain (causa raíz):** 
+inja/src/qa.gd marcaba puntos en headless con capture(), pero capture() retornaba antes de guardar shot_points cuando 
+ocapture=true; eso rompía los guardas y la fase A se repetía cada frame, destruyendo la fase B. Se corrigió para registrar siempre el marcador y sólo omitir el PNG en 
+ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resultado: egenterain pasa.
+- **Benchmark 1080p (ventana, 10s, crowd, 120 FPS limit, sin fullscreen para no interferir con escritorio):** ps_mean=120.06, rame_median_ms=8.33, rame_p95_ms=8.56, rame_p99_ms=8.73, rame_max_ms=9.05, rames_over_16_67_ms=0, ideo_peak≈183MB, window_size=(1920,1080).
+- **Gráficos/shader:** grade.gdshader ahora tiene tinte por etapa, scanline suave y pulso de peligro (vida baja/jefe). iew.gd aplica parámetros por etapa/calidad.
+- **Atmósfera:** partículas ambientales por etapa diferenciadas (dirección/gravedad/escala) en main.gd.
+- **Contenido:** oleadas ajustadas para más variedad (duelist/heavy/ranger extra en oleadas tardías; sin cambiar identidad de sectores).
+- **Supervisor autónomo:** dev/supervisor.ps1 ejecuta lotes de ciclo y registra log (reanudable, sin tocar otros procesos).
+- **Regresión post-cambios:** combat,jump,boss1,campaign,regenterain = 5/5 PASS.

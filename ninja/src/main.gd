@@ -10,10 +10,10 @@ const BOSSES = ["GUARDIÁN DE BRONCE", "LA SOMBRA DEL BOSQUE", "MUJIN DE LA TORM
 const WINDOW_SIZES := [Vector2i(1152,648), Vector2i(1280,720), Vector2i(1920,1080), Vector2i(800,450)]
 const SETTINGS_FILE := "user://opciones.cfg"
 const WAVES = [
-	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","runner"],["heavy","boss"]],
-	[["runner","guard","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","duelist","boss"]],
-	[["ranger","runner","guard"],["duelist","ranger","heavy","runner"],["heavy","ranger","duelist"],["runner","ranger","boss"]],
-	[["heavy","ranger","runner"],["heavy","duelist","ranger"],["duelist","heavy","runner","ranger"],["heavy","duelist","boss"]]
+	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","runner"],["heavy","duelist","boss"]],
+	[["runner","guard","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","heavy","duelist","boss"]],
+	[["ranger","runner","guard"],["duelist","ranger","heavy","runner"],["heavy","ranger","duelist"],["runner","heavy","ranger","boss"]],
+	[["heavy","ranger","runner"],["heavy","duelist","ranger","runner"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
 ]
 const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse"]]
 const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss"]
@@ -474,9 +474,14 @@ func prepare_stage(index: int) -> void:
 	scenery.select(index,View.SECTOR_ART[index],stage_width(),quality)
 	scenery.scroll(render_origin)
 	ambient_motes.color = scenery.dust_color()
-	ambient_motes.gravity = Vector2(-15,14) if index == 1 else Vector2(6,-5)
-	ambient_motes.direction = Vector2(-1,1) if index == 1 else Vector2(0.35,-1)
-	ambient_motes.scale_amount_max = 3.2 if index == 1 else 1.8
+	if index == 0:
+		ambient_motes.gravity = Vector2(6,-5); ambient_motes.direction = Vector2(0.35,-1); ambient_motes.scale_amount_max = 1.8
+	elif index == 1:
+		ambient_motes.gravity = Vector2(-18,18); ambient_motes.direction = Vector2(-1,1); ambient_motes.scale_amount_max = 3.4
+	elif index == 2:
+		ambient_motes.gravity = Vector2(18,42); ambient_motes.direction = Vector2(-0.2,1); ambient_motes.scale_amount_max = 2.4
+	else:
+		ambient_motes.gravity = Vector2(4,-10); ambient_motes.direction = Vector2(0.1,-1); ambient_motes.scale_amount_max = 2.6
 	sector_time = 0.0
 	wave = 0
 	active = false

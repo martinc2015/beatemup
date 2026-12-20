@@ -188,6 +188,18 @@ func _draw() -> void:
 	if background:
 		draw_scene()
 		return
+	if grade_rect and grade_rect.material is ShaderMaterial:
+		var mat := grade_rect.material as ShaderMaterial
+		var tints := [Vector3(1.02,0.95,0.88), Vector3(0.86,1.02,0.90), Vector3(0.84,0.90,1.08), Vector3(0.98,0.86,1.06)]
+		mat.set_shader_parameter("tint", tints[clampi(game.stage,0,3)])
+		var pulse := 0.0
+		if game.mode == "play" and game.hero and game.hero.health <= 3:
+			pulse = 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
+		for enemy in game.enemies:
+			if enemy.role == "boss" and enemy.health > 0:
+				pulse = maxf(pulse, 0.12 + 0.06 * (enemy.boss_phase - 1))
+		mat.set_shader_parameter("pulse", pulse)
+		mat.set_shader_parameter("scanline", 0.08 if game.quality == 2 else 0.03)
 	if button_mode != game.mode:
 		button_mode = game.mode
 		menu_focus = -1
