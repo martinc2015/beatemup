@@ -104,8 +104,11 @@ var effect_budget := 0
 var sound_budget := 0
 var previous_camera := 0.0
 var render_origin := Vector2.ZERO
+var camera_lift := 0.0
 var last_mode := ""
 var fade := 0.0
+var stage_intro := 0.0
+var kick := Vector2.ZERO
 
 func _ready() -> void:
 	mobile_mode = MobileControls.mobile_device()
@@ -542,6 +545,7 @@ func prepare_stage(index: int) -> void:
 	else:
 		ambient_motes.gravity = Vector2(4,-10); ambient_motes.direction = Vector2(0.1,-1); ambient_motes.scale_amount_max = 2.6
 	sector_time = 0.0
+	stage_intro = 0.9
 	wave = 0
 	active = false
 	warmup = 0
@@ -579,6 +583,7 @@ func _process(dt: float) -> void:
 	rate_banner = maxf(0,rate_banner-dt)
 	auto_notice = maxf(0.0, auto_notice - dt)
 	fade = maxf(0.0,fade-dt*1.6)
+	stage_intro = maxf(0.0,stage_intro-dt)
 	# Auto quality: sample real frame time, adapt slowly.
 	if quality == 3 and dt > 0.0:
 		perf_timer += dt
@@ -632,9 +637,12 @@ func _process(dt: float) -> void:
 		scroll = camera_x
 	var impact := Vector2.ZERO
 	if shake > 0 and mode == "play":
-		impact.x = sin(combat_clock * 84.0) * shake
-		impact.y = cos(combat_clock * 62.0) * shake * 0.34
-	var origin := Vector2(scroll,0)-impact
+		impact.x = sin(combat_clock * 84.0) * shake + kick.x
+		impact.y = cos(combat_clock * 62.0) * shake * 0.34 + kick.y
+	# Modern framing: the camera eases up with jumps and raised platforms.
+	var lift_goal := clampf(hero.altitude*0.20 + maxf(0.0,hero.elevation-24.0)*0.10, 0.0, 18.0)
+	camera_lift = lerpf(camera_lift, lift_goal, 1.0 - exp(-7.0*dt))
+	var origin := Vector2(scroll,-camera_lift)-impact
 	var origin_changed := render_origin != origin
 	if origin_changed:
 		$Camara.position = origin + Vector2(320,180)
@@ -656,6 +664,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if mode != "play":
 		return
+	kick = kick.move_toward(Vector2.ZERO, 42.0*dt)
 	if freeze > 0:
 		freeze = maxf(0,freeze-dt)
 		return
@@ -1164,8 +1173,15 @@ func record_hit(target, kind: String, damage := 1) -> void:
 	score += 25 + mini(string_hits, 20)
 	var heavy: bool = kind in ["finisher","special","dive"] or target.health <= 0
 	var pause_time := 0.066 if heavy else (0.025 if kind == "shuriken" else T.HIT_PAUSE)
+	if heavy and role_is_hero_attack(kind):
+		pause_time += minf(0.012, float(string_hits) * 0.0007)
 	freeze = maxf(freeze,pause_time*(0.85 if target.role == "boss" else 1.0))
 	shake = maxf(shake,2.6 if heavy else (0.52 if kind == "shuriken" else 1.05))
+	if heavy:
+		var kdir := signf(target.push.x)
+		if kdir == 0.0:
+			kdir = float(hero.facing)
+		kick = Vector2(-kdir*3.2, -1.3) * (1.35 if kind in ["finisher","special"] else 1.0)
 	play_impact(kind, target.health <= 0)
 	var point: Vector2 = target.position-Vector2(0,30+target.altitude+target.elevation)
 	particles(point,Color("#99dfcd") if kind == "special" else Color("#ffd685"),16 if kind in ["finisher","special"] else T.FX_COUNT)

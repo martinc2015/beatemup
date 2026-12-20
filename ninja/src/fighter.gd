@@ -28,6 +28,7 @@ const FRAMES = {
 }
 const RATES = {"idle": 3, "walk": 10, "strike": 13, "strike2": 13, "strike3": 15, "tell": 9, "land": 16, "dodge": 14, "cast": 17, "special": 12}
 
+const STAGE_TINT := [Color(1.0,0.98,0.94), Color(0.96,1.0,0.94), Color(0.94,0.97,1.05), Color(1.0,0.95,1.02)]
 var world
 var skin := 0
 var role := "hero"
@@ -79,6 +80,10 @@ var juggle := 0
 var guard_timer := 0.0
 var boss_phase := 1
 var rage := false
+var _smooth_x := 1.0
+var _smooth_y := 1.0
+var _smooth_lean := 0.0
+var _smooth_bob := 0.0
 
 static var sheets: Dictionary = {}
 
@@ -202,7 +207,7 @@ func sim(dt: float) -> void:
 	elevation = move_toward(elevation,world.height_at(position),122*dt)
 	if state in ["walk","approach","retreat","enter"] and travel_speed > 6.0:
 		stride = fposmod(stride+travel_speed*dt/(15.0 if role == "hero" else 9.0),4.0)
-	refresh_sprite(travel_speed)
+	refresh_sprite(travel_speed, dt)
 
 func contact_time() -> float:
 	return T.ATTACK_HIT - (0.014 if world.hero_style == 0 else 0.0) + (0.031 if combo == 2 else 0.0)
@@ -222,7 +227,7 @@ func pose_index(art: StringName) -> int:
 		&"land": return 0 if clock < 0.055 else 1
 	return 0
 
-func refresh_sprite(travel_speed: float = 0.0) -> void:
+func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	var art: StringName = state
 	if state == "attack":
 		art = ["strike", "strike2", "strike3"][combo]
@@ -273,8 +278,9 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 		juice_y = 1.0-0.09*recoil
 		juice_x = 1.0+0.06*recoil
 	elif art == &"walk":
-		bob = -absf(sin(stride*PI))*1.8
-		lean += sin(stride*PI)*1.2
+		var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
+		bob = -absf(sin(stride*PI))*1.8*pace
+		lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
 		juice_x += 0.01
 		juice_y += 0.01 * absf(sin(stride*PI))
 	elif art == &"idle":
@@ -300,9 +306,16 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 		juice_y = 0.88
 		juice_x = 1.14
 		bob = 1.5
+
 	var lane_scale := lerpf(0.84,1.14,clampf((position.y-158.0)/139.0,0.0,1.0))
-	sprite.scale = Vector2(base_scale*juice_x*lane_scale,base_scale*juice_y*lane_scale)
-	sprite.position = Vector2(lean*facing,-96.0*sprite.scale.y-altitude-elevation+bob)
+	var ease := 1.0 - exp(-46.0*dt)
+	_smooth_x = lerpf(_smooth_x, juice_x, ease)
+	_smooth_y = lerpf(_smooth_y, juice_y, ease)
+	_smooth_lean = lerpf(_smooth_lean, lean, 1.0 - exp(-30.0*dt))
+	_smooth_bob = lerpf(_smooth_bob, bob, 1.0 - exp(-38.0*dt))
+	sprite.scale = Vector2(base_scale*_smooth_x*lane_scale,base_scale*_smooth_y*lane_scale)
+	sprite.position = Vector2(_smooth_lean*facing,-96.0*sprite.scale.y-altitude-elevation+_smooth_bob)
+
 	sprite.flip_h = facing < 0
 	if sprite.animation != outline_key or sprite.frame != outline_frame:
 		outline_key = sprite.animation
@@ -311,15 +324,6 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 	outline_sprite.flip_h = sprite.flip_h
 	# Project the current painted silhouette onto the ground plane.
 	outline_sprite.visible = world.quality > 0 or state == "dodge"
-	var stage_tint: Color = [Color(1.0,0.98,0.94), Color(0.96,1.0,0.94), Color(0.94,0.97,1.05), Color(1.0,0.95,1.02)][clampi(world.stage,0,3)]
-	if flash > 0.0:
-		sprite.modulate = Color(1.9,1.9,1.9,1.0)
-	elif state == "down":
-		sprite.modulate = Color(0.82,0.82,0.9,1.0)
-	elif role != "hero":
-		sprite.modulate = stage_tint
-	else:
-		sprite.modulate = Color(1,1,1,1)
 	if state == "dodge":
 		outline_sprite.transform = Transform2D(0.0,sprite.scale*1.08,0.0,sprite.position-dodge_direction*8)
 		outline_sprite.modulate = Color(0.22,0.55,0.61,0.42)
@@ -333,23 +337,33 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 		if role == "hero" and sprite.frame != footmark and sprite.frame in [1,3] and velocity.length() > 35:
 			world.footstep()
 		footmark = sprite.frame
-	sprite.modulate = Color(2.2,1.75,1.25) if flash > 0 else Color.WHITE
-	if flash <= 0 and role == "duelist":
-		sprite.modulate = Color(1.10,0.96,0.90)
-	elif flash <= 0 and role == "ranger":
-		sprite.modulate = Color(0.92,1.0,1.06)
-	elif flash <= 0 and role == "heavy":
-		sprite.modulate = Color(1.06,0.94,0.92)
-	elif flash <= 0 and role == "runner":
-		sprite.modulate = Color(0.64,1.0,1.31)
-	elif flash <= 0 and role == "boss":
-		sprite.modulate = [Color("#ffe4bb"),Color(0.85,1.05,1.15),Color(0.74,1.05,1.19),Color.WHITE][world.stage]
-	elif flash <= 0 and role == "hero" and world.hero_style == 1:
-		sprite.modulate = Color(1.13,0.9,0.89)
-	if reinforced and flash <= 0:
-		sprite.modulate = Color(1.26,0.88,0.80)
+
+	var tint := Color.WHITE
+	if role == "duelist":
+		tint = Color(1.10,0.96,0.90)
+	elif role == "ranger":
+		tint = Color(0.92,1.0,1.06)
+	elif role == "heavy":
+		tint = Color(1.06,0.94,0.92)
+	elif role == "runner":
+		tint = Color(0.64,1.0,1.31)
+	elif role == "boss":
+		tint = [Color("#ffe4bb"),Color(0.85,1.05,1.15),Color(0.74,1.05,1.19),Color.WHITE][world.stage]
+	elif role == "hero" and world.hero_style == 1:
+		tint = Color(1.13,0.9,0.89)
+	var stage_tint: Color = STAGE_TINT[clampi(world.stage,0,3)]
+	if role != "hero":
+		tint = Color(tint.r*stage_tint.r, tint.g*stage_tint.g, tint.b*stage_tint.b, tint.a)
+	if reinforced:
+		tint = Color(tint.r*1.16, tint.g*0.9, tint.b*0.86, tint.a)
+	if state == "down":
+		tint = Color(tint.r*0.8, tint.g*0.8, tint.b*0.88, tint.a)
+	if flash > 0.0:
+		tint = Color(2.2,1.75,1.25)
+	sprite.modulate = tint
 	if role == "hero" and flash <= 0 and invulnerable > 0.12 and state != "down":
 		sprite.modulate.a = 0.69 + 0.31 * (0.5+0.5*cos(invulnerable*32))
+
 	var marked := state in ["tell","special"] or role == "boss" or display_health > 0
 	if marked or was_marked or shadow_height != altitude+elevation:
 		queue_redraw()
@@ -371,7 +385,7 @@ func set_state(next: String) -> void:
 func hero_action(action: String) -> void:
 	if state == "down":
 		return
-	if (state == "land" and action != "dodge") or (state == "hurt" and clock >= 0.15) or (state == "cast" and clock >= 0.10) or (state == "dodge" and clock >= T.DODGE_TIME-0.09):
+	if (state == "land" and action != "dodge") or (state == "hurt" and clock >= 0.15) or (state == "cast" and clock >= 0.10) or (state == "dodge" and clock >= T.DODGE_TIME-0.09) or (state == "special" and clock >= 0.34 and action in ["attack","dodge","jump"]):
 		queued_action = action
 		queue_time = 0.115
 		return
@@ -702,6 +716,15 @@ func _draw() -> void:
 		draw_texture_rect(world.scenery.soft,Rect2(-width*1.6,shadow_y-3,width*3.2,12),false,Color(0.04,0.035,0.09,0.62*contact))
 		if role == "boss":
 			draw_texture_rect(world.scenery.soft,Rect2(-width*2.1,shadow_y-5,width*4.2,16),false,Color(0.1,0.05,0.12,0.18*contact))
+	if world.effective_quality > 0 and role in ["ranger","heavy","runner"]:
+		var ring_col := Color("#8fd8e8") if role == "ranger" else (Color("#ffb07a") if role == "heavy" else Color("#c8f08a"))
+		var rr := 21.0 if role == "heavy" else 17.0
+		draw_set_transform(Vector2(0,2-elevation),0,Vector2(1,0.42))
+		draw_arc(Vector2.ZERO, rr, 0, TAU, 18, Color(ring_col, 0.14 + 0.05*sin(clock*5.0)), 1.2)
+		draw_set_transform(Vector2.ZERO)
+	if role == "runner" and state in ["strike","retreat"] and absf(velocity.x) > 60:
+		for k in range(3):
+			draw_line(Vector2(-facing*(14+k*12), -6-k*9), Vector2(-facing*(26+k*15), -6-k*9), Color(0.78,0.94,0.6,0.22-k*0.05), 1.5)
 	if display_health > 0:
 		var y := -elevation-altitude-76.0*art_scale()/0.36
 		var opacity := minf(1,display_health*5.0)

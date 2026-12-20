@@ -74,6 +74,10 @@ var rain := PackedVector2Array()
 var _last_tint := Vector3.ZERO
 var _last_pulse := -1.0
 var _last_scan := -1.0
+var _shown_score := -1
+var _score_pulse := 0.0
+var _shown_hp := -1
+var _hurt_flash := 0.0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -263,6 +267,31 @@ func _draw() -> void:
 				break
 	if game.freeze > 0.04:
 		block(0,0,640,316,Color(1,0.9,0.72,(game.freeze-0.04)*2.2))
+	if game.mode in ["play","clear"]:
+		draw_foreground(game.render_origin.x)
+	if game.mode == "play" and game.hero:
+		if _shown_hp >= 0 and game.hero.health < _shown_hp:
+			_hurt_flash = 1.0
+		_shown_hp = game.hero.health
+		_hurt_flash = maxf(0.0, _hurt_flash - 0.14)
+		if _hurt_flash > 0.02 and game.effective_quality > 0:
+			var hf: float = _hurt_flash
+			block(0,0,640,7,Color(1.0,0.28,0.24,0.35*hf))
+			block(0,309,640,7,Color(1.0,0.28,0.24,0.35*hf))
+			block(0,0,6,316,Color(1.0,0.28,0.24,0.30*hf))
+			block(634,0,6,316,Color(1.0,0.28,0.24,0.30*hf))
+	if game.stage_intro > 0.0 and game.mode in ["play","clear"]:
+		var p: float = clampf(game.stage_intro/0.9, 0.0, 1.0)
+		var edge := smoothstep(0.0, 0.55, p)
+		var band := 26.0 * edge
+		block(0,36,640,band,Color(0.02,0.03,0.06,0.82))
+		block(0,316-band,640,band,Color(0.02,0.03,0.06,0.82))
+		block(0,36+band,640,1,Color(MINT,0.35*edge))
+		block(0,316-band-1,640,1,Color(MINT,0.35*edge))
+		if p > 0.25:
+			var fade_a: float = smoothstep(0.25,0.55,p) * smoothstep(0.0,0.5,p)
+			center("SECTOR %02d" % (game.stage+1), 320, 148, 10, Color(MINT, fade_a), true)
+			center(game.NAMES[game.stage], 320, 170, 22, Color(PAPER, fade_a), true)
 	draw_hud()
 	if game.mode == "play":
 		draw_prompts()
@@ -340,6 +369,53 @@ func draw_scene() -> void:
 	for kit in game.loot:
 		draw_pickup(kit, camera)
 
+
+func draw_foreground(camera: float) -> void:
+	# Edge-anchored foreground occluders: real parallax depth without hiding the arena.
+	if game.effective_quality <= 0:
+		return
+	var t: float = game.combat_clock
+	var sway: float = sin(t*0.9)
+	draw_set_transform(Vector2(0,-game.render_origin.y))
+	var left := 4.0 + fposmod(camera*0.16, 52.0)
+	var right := 636.0 - fposmod(camera*0.16 + 31.0, 52.0)
+	if game.stage == 0:
+		for side in [-1.0, 1.0]:
+			var base := Vector2(left if side > 0 else right, -8.0)
+			var fronds := 6 if game.effective_quality >= 2 else 4
+			for k in range(fronds):
+				var ang: float = 0.62 + k*0.15
+				var reach: float = 66.0 + (k % 3)*16.0
+				var tip: Vector2 = base + Vector2(side*cos(ang)*reach, sin(ang)*reach*1.15) + Vector2(sway*2.0, 0)
+				draw_line(base, tip, Color(0.06,0.10,0.09,0.66), 4.0, true)
+				if game.effective_quality >= 2:
+					for j in range(4):
+						var u: float = 0.30 + j*0.17
+						var q: Vector2 = base.lerp(tip, u)
+						draw_line(q, q + Vector2(-side*18.0, 13.0)*(1.0-u*0.6), Color(0.08,0.13,0.11,0.48), 2.0, true)
+	elif game.stage == 1:
+		for side in [-1.0, 1.0]:
+			var x: float = left - 6.0 if side > 0 else right + 10.0
+			draw_colored_polygon(PackedVector2Array([Vector2(x,-8),Vector2(x+34,-8),Vector2(x+26,360),Vector2(x-8,360)]), Color(0.03,0.06,0.05,0.46))
+			for k in range(3):
+				var y: float = 26.0 + k*52.0
+				draw_line(Vector2(x+24,y), Vector2(x+24+side*(74.0+sway*4.0), y-26.0), Color(0.03,0.06,0.05,0.38), 3.0, true)
+	elif game.stage == 2:
+		for side in [-1.0, 1.0]:
+			var x: float = left if side > 0 else right
+			draw_line(Vector2(x,-6), Vector2(x+side*(9.0+sway*2.0), 84.0), Color(0.04,0.05,0.08,0.5), 2.0, true)
+			for k in range(3):
+				draw_line(Vector2(x+side*2.0,k*24.0+8.0), Vector2(x+side*(2.0+sway),k*24.0+34.0), Color(0.10,0.12,0.18,0.4), 1.0)
+	else:
+		for side in [-1.0, 1.0]:
+			var x: float = left if side > 0 else right - 10.0
+			draw_rect(Rect2(x, 30.0, 10.0, 286.0), Color(0.09,0.03,0.08,0.52))
+			draw_rect(Rect2(x-12.0, 26.0, 34.0, 8.0), Color(0.12,0.04,0.10,0.55))
+			for k in range(4):
+				var px: float = x + 2.0 + k*8.0
+				draw_line(Vector2(px, 40.0), Vector2(px+sway*1.5, 40.0+30.0+k*7.0), Color(0.85,0.82,0.74,0.14), 2.0)
+	draw_set_transform(Vector2.ZERO)
+
 func draw_pickup(kit: Dictionary, camera: float) -> void:
 	var p: Vector2 = kit.p-Vector2(camera,0)
 	if p.x < -35 or p.x > 675:
@@ -402,6 +478,20 @@ func draw_atmosphere(camera: float) -> void:
 	elif game.stage == 3:
 		col = Color(0.78,0.68,1.0,0.14) # shrine sparks
 	draw_multiline(rain,col)
+	if q >= 1:
+		# Local lamp pools flickering on the walkable plane.
+		var pool_col := Color("#9fc8ff") if game.stage == 2 else Color("#ffcf8a")
+		for i in range(6):
+			var px := fposmod(i*173.0 - camera*0.85, 760.0) - 60.0
+			var fl := 0.82 + 0.18*sin(game.combat_clock*3.1 + i*1.7)
+			draw_set_transform(Vector2(px, 214 + (i%3)*18), 0, Vector2(1,0.38))
+			draw_texture_rect(game.scenery.soft, Rect2(-72,-72,144,144), false, Color(pool_col, 0.10*fl))
+			draw_set_transform(Vector2.ZERO)
+		# Slow cloud shadows give the stage an animated sky layer.
+		if game.stage in [0,1]:
+			for i in range(3):
+				var cx := fposmod(i*260.0 - camera*0.9 + game.combat_clock*8.0, 800.0) - 80.0
+				draw_texture_rect(game.scenery.soft, Rect2(cx-110, 188+i*16, 220, 90), false, Color(0.05,0.07,0.09,0.10))
 
 func draw_deck(box: Rect2, height: float, camera: float, moving: bool) -> void:
 	var screen := Rect2(box.position - Vector2(camera,0),box.size)
@@ -587,45 +677,56 @@ func draw_impact(p: Vector2, fx: Dictionary, f: float) -> void:
 	if side == 0:
 		side = 1
 	var tint := MINT if fx.get("magic",false) else Color("#ffae50")
-	var radius := (36.0 if heavy else 24.0)*(1.4-0.55*f)
-	# Ground dust smear for readability on busy backgrounds.
-	draw_set_transform(p, 0.0, Vector2(1.0, 0.42))
-	draw_arc(Vector2.ZERO, radius*0.55 + (1.0-f)*10.0, PI, TAU, 18, Color(PAPER, f*0.24), 2.0, true)
-	if heavy:
-		draw_line(Vector2(-radius*0.35, 0), Vector2(radius*0.35, 0), Color(WARM, f*0.18), 1.4, true)
+	var radius := (38.0 if heavy else 25.0)*(1.4-0.55*f)
+	# Ground contact smear anchors the hit to the walkable plane.
+	draw_set_transform(p, 0.0, Vector2(1.0, 0.40))
+	draw_arc(Vector2.ZERO, radius*0.58 + (1.0-f)*10.0, PI, TAU, 18, Color(PAPER, f*0.22), 2.0, true)
 	draw_set_transform(Vector2.ZERO)
-	draw_texture_rect(game.scenery.soft,Rect2(p-Vector2.ONE*radius,Vector2.ONE*radius*2),false,Color(tint,0.62*f))
-	var rays := 10 if heavy else 7
+	# Directional core: brighter along the strike vector.
+	var core := p + Vector2(side*radius*0.12, 0)
+	draw_texture_rect(game.scenery.soft,Rect2(core-Vector2.ONE*radius,Vector2.ONE*radius*2),false,Color(tint,0.66*f))
+	draw_texture_rect(game.scenery.soft,Rect2(p-Vector2.ONE*radius*1.5,Vector2.ONE*radius*3),false,Color(tint,0.12*f*f))
+	var rays := 12 if heavy else 8
 	for i in rays:
-		var d := Vector2.from_angle(0.3+TAU*i/rays)
+		var d := Vector2.from_angle(0.22+TAU*i/rays)
 		d.x *= side
-		var r := radius*(0.58+0.22*(i%3))*(1.25 if d.x*side>0 else 0.76)
+		var r := radius*(0.56+0.24*(i%3))*(1.30 if d.x*side>0 else 0.68)
 		var root := p+d*r*(1.0-f)
-		var w := d.orthogonal()*f*(2.25 if heavy else 1.6)
+		var w := d.orthogonal()*f*(2.3 if heavy else 1.55)
 		draw_colored_polygon(PackedVector2Array([root+w,p+d*r,root-w]),Color(tint,f))
 		draw_line(root,p+d*r*0.94,Color(PAPER,f),1.0)
-	# Directional dust burst: small debris flying away from the hit.
+	# Directional debris arcs: three short streaks pushed away from the hit.
 	for i in 3:
-		var a := (-0.55 + i*0.45) * side
-		var drift := Vector2(-side*(10.0+i*7.0)*(1.0-f), -6.0 - i*4.0*(1.0-f))
-		var dp := p + Vector2(-side*6.0, 2.0) + drift
-		draw_line(dp, dp + Vector2(-side*(5.0+i*2.0), -3.0-i), Color(PAPER, f*(0.22 - i*0.04)), 1.2, true)
-	draw_star(p,(11.0 if heavy else 7.5)*f,0.26*side,Color(PAPER,f))
-	draw_arc(p,radius*0.52,0,TAU,24,Color(tint,f*0.30),1.2,true)
+		var drift := Vector2(-side*(12.0+i*8.0)*(1.0-f), -7.0 - i*5.0*(1.0-f))
+		var dp := p + Vector2(-side*7.0, 3.0) + drift
+		draw_line(dp, dp + Vector2(-side*(6.0+i*2.0), -3.0-i), Color(PAPER, f*(0.24 - i*0.05)), 1.2, true)
+	# Secondary shock ring, offset toward the direction of force.
+	draw_arc(core, radius*0.62, 0, TAU, 26, Color(tint,f*0.28), 1.3, true)
+	draw_star(p,(12.0 if heavy else 8.0)*f,0.26*side,Color(PAPER,f))
 	if heavy:
-		draw_circle(p, 3.0 + 4.0*f, Color(PAPER, f*0.18))
-		draw_arc(p,radius*0.79,0,TAU,28,Color(PAPER,f*0.64),1.6,true)
-		draw_arc(p,radius*1.02,0,TAU,28,Color(WARM,f*0.18),1.0,true)
-
+		draw_circle(core, 3.5 + 4.5*f, Color(PAPER, f*0.20))
+		draw_arc(p,radius*0.82,0,TAU,28,Color(PAPER,f*0.66),1.7,true)
+		draw_arc(p,radius*1.06,0,TAU,28,Color(WARM,f*0.20),1.0,true)
+		# Cracked flash shards for heavy hits.
+		for i in 5:
+			var a := 0.5 + i*1.1
+			var d2 := Vector2.from_angle(a)
+			d2.x *= side
+			draw_line(p + d2*radius*0.5, p + d2*radius*1.02, Color(tint, f*0.5), 1.4, true)
 func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 	var combo: int = fx.combo
 	var spin := combo == 3
 	var tint := Color("#ff7653") if fx.hostile else (WARM if combo == 2 or game.hero_style == 1 else MINT)
+	if fx.hostile:
+		tint = Color("#ff7653")
+	elif combo == 2:
+		tint = Color("#ffd27a") if game.hero_style == 0 else Color("#ff8a5c")
 	var radius: float = (T.SPECIAL_RADIUS if spin else T.COMBO_REACH[combo]) + (1.0-f)*6
 	var start := (-2.7 if spin else -1.32)+(1.0-f)*0.92
 	var span := (5.4 if spin else 2.12)*(0.72+0.28*f)
 	var edge := PackedVector2Array()
 	var strip := PackedVector2Array()
+	var core := PackedVector2Array()
 	var steps := 26 if spin else 14
 	for k in range(steps+1):
 		var u := float(k)/steps
@@ -635,16 +736,26 @@ func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 		var thickness := (12 if spin else 8)*sin(PI*u)*f
 		edge.append(p+d*radius)
 		strip.append(p+d*(radius-thickness))
+		core.append(p+d*(radius-thickness*0.42))
 	strip.reverse()
+	core.reverse()
 	# Omit the common endpoints to avoid degenerate triangles.
 	strip.remove_at(steps)
 	strip.remove_at(0)
 	var ribbon := edge.duplicate()
 	ribbon.append_array(strip)
-	draw_colored_polygon(ribbon,Color(tint,f*0.46))
-	draw_polyline(edge,Color(tint,f*0.48),5.0*f,true)
+	draw_colored_polygon(ribbon,Color(tint,f*0.40))
+	if core.size() > 2:
+		draw_polyline(core,Color(tint,f*0.55),3.0*f,true)
+	draw_polyline(edge,Color(tint,f*0.42),6.0*f,true)
 	draw_polyline(edge,Color(PAPER,f),maxf(0.55,2.0*f),true)
-
+	# Tip glint and trailing sparks sharpen the arc read at speed.
+	var tip: Vector2 = edge[edge.size()-1]
+	draw_circle(tip, 2.0 + 2.5*f, Color(PAPER, f*0.55))
+	draw_line(tip, tip + (tip - edge[edge.size()-3]).normalized()*10.0*f, Color(tint, f*0.5), 1.5, true)
+	if combo == 2 or spin:
+		var mid: Vector2 = edge[edge.size()/2]
+		draw_star(mid, (5.0 if spin else 3.6)*f, 0.3*fx.face, Color(PAPER, f*0.7))
 func draw_star(point: Vector2, radius: float, phase: float, color: Color) -> void:
 	var shape := PackedVector2Array()
 	shape.resize(12)
@@ -672,6 +783,9 @@ func draw_hud() -> void:
 	block(0,top,640,T.HUD_HEIGHT,Color("#101626"))
 	block(0,top,640,1,Color("#b57957"))
 	block(0,top+1,640,1,Color("#49333c"))
+	block(0,top+2,640,5,Color(1,1,1,0.016))
+	block(0,top+7,640,1,Color(0,0,0,0.22))
+	block(0,top+2,196,1,Color(accent,0.20))
 	block(0,top+2,49,42,Color("#263246"))
 	draw_texture_rect(PORTRAIT,Rect2(5,top+3,40,40),false)
 	block(48,top+3,2,40,accent)
@@ -681,6 +795,8 @@ func draw_hud() -> void:
 	var hp: float = game.hero.health
 	var health_color := Color("#ff655b") if hp <= 3 else (PAPER if game.hero.flash > 0 else Color("#60d4b4"))
 	meter(58,top+19,110,9,hp/T.PLAY_HEALTH,health_color)
+	if hp <= 3 and game.mode == "play":
+		block(58,top+19,110,9,Color(1.0,0.35,0.3,0.08+0.06*sin(game.combat_clock*8.0)))
 	for i in range(1,T.PLAY_HEALTH):
 		block(57+i*11,top+19,1,9,NIGHT)
 	var charged: bool = game.focus >= T.FOCUS_COST
@@ -692,8 +808,13 @@ func draw_hud() -> void:
 	text("LISTA" if charged else "FOCO",Vector2(181,top+36),9,Color("#ffcf79") if charged else SOFT,true)
 	for x in [223,428,530]:
 		block(x,top+8,1,29,Color("#384056"))
+	if game.score != _shown_score:
+		_shown_score = game.score
+		_score_pulse = 1.0
+	_score_pulse = maxf(0.0, _score_pulse - 0.11)
 	text("PUNTOS",Vector2(441,top+16),9,SOFT)
-	text("%08d" % game.score,Vector2(440,top+34),15,PAPER)
+	var sp: float = _score_pulse
+	text("%08d" % game.score, Vector2(440, top+34 - 2.0*sp), 15 + int(round(2.0*sp)), PAPER.lerp(WARM, sp), true)
 	text("SECTOR %02d/04" % (game.stage+1),Vector2(543,top+16),10,SOFT)
 	for i in range(4):
 		block(544+i*21,top+22,18,5,MINT if i < game.wave else (WARM if i == game.wave and game.active else Color("#383e52")))
@@ -705,11 +826,14 @@ func draw_hud() -> void:
 		var hits: int = game.string_hits
 		var rank := "S" if hits >= 20 else ("A" if hits >= 14 else ("B" if hits >= 8 else ""))
 		var bump := 3.0*smoothstep(T.COMBO_WINDOW-0.16,T.COMBO_WINDOW,game.string_time)
+		var frac: float = clampf(game.string_time/T.COMBO_WINDOW, 0.0, 1.0)
+		var rank_col := Color("#ffe27a") if hits >= 14 else WARM
 		block(518,64-bump,124,31,Color("#101626da"))
-		block(518,64-bump,2,31,WARM)
+		block(518,64-bump,2,31,rank_col)
 		text("%02d" % hits,Vector2(528,86-bump),21,PAPER,true)
-		text("GOLPES  "+rank,Vector2(562,84-bump),11,WARM,true)
-		block(520,93-bump,120*game.string_time/T.COMBO_WINDOW,2,accent)
+		text("GOLPES  "+rank,Vector2(562,84-bump),11,rank_col,true)
+		block(520,93-bump,120*frac,2,accent)
+		draw_arc(Vector2(634,78-bump), 4.0, -PI*0.5, -PI*0.5+TAU*frac, 14, Color(rank_col,0.85), 1.6, true)
 	for enemy in game.enemies:
 		if enemy.role != "boss" or enemy.health <= 0:
 			continue
@@ -760,17 +884,27 @@ func draw_prompts() -> void:
 	if game.banner > 0:
 		var boss: bool = game.active and game.wave == 3
 		var title: String = game.BOSSES[game.stage] if boss else game.NAMES[game.stage]
-		var label := "ALERTA" if boss else ("SECTOR %02d" % (game.stage+1))
+		var label := "ALERTA DE JEFE" if boss else ("SECTOR %02d" % (game.stage+1))
+		var accent := WARM if boss else MINT
+		var offset := -84.0*(1.0-smoothstep(0.0,0.26,game.banner))
+		var slide := 1.0 - smoothstep(0.0,0.30,game.banner)
 		if boss:
-			block(0,52,640,9,Color(0.02,0.02,0.05,0.88))
-			block(0,305,640,9,Color(0.02,0.02,0.05,0.88))
-		var offset := -72.0*(1.0-smoothstep(0.0,0.26,game.banner))
-		block(185,18+offset,270,47,Color("#101727e8"))
-		block(185,18+offset,270,2,WARM if boss else MINT)
-		for x in [205,372]:
-			block(x,30+offset,63,1,Color(WARM,0.52))
-		center(label,320,33+offset,9,WARM)
-		center(title,320,55+offset,18,PAPER,true)
+			var band := 10.0*smoothstep(0.0,0.2,slide)
+			block(0,46,640,band,Color(0.02,0.02,0.05,0.92))
+			block(0,314-band,640,band,Color(0.02,0.02,0.05,0.92))
+		block(150,18+offset,340,52,Color("#0d1524f2"))
+		block(150,18+offset,340,2,accent)
+		block(150,69+offset,340,1,Color(accent,0.42))
+		block(150,18+offset,3,52,Color(accent,0.55))
+		text("%02d" % (game.stage+1), Vector2(162,59+offset), 34, Color(accent,0.16), true)
+		center(label, 334, 33+offset, 9, accent, true)
+		center(title, 334, 56+offset, 18, PAPER, true)
+		for x in [186, 432]:
+			block(x,30+offset,58,1,Color(accent,0.5))
+		if boss and game.effective_quality > 0:
+			var ring: float = 24.0 + 26.0*(1.0-slide)
+			draw_arc(Vector2(320,44+offset), ring, 0, TAU, 30, Color(accent,0.20*slide), 2.0, true)
+			draw_arc(Vector2(320,44+offset), ring*0.7, game.combat_clock*1.4, TAU*0.62+game.combat_clock*1.4, 18, Color(PAPER,0.22*slide), 1.0, true)
 	elif not game.active:
 		var shift := floorf(sin(game.combat_clock*6)*4)
 		block(534+shift,111,86,28,Color("#102338e2"))
@@ -799,6 +933,12 @@ func draw_title() -> void:
 	text("DEL ECLIPSE",Vector2(36,141),37,Color("#101427a6"),true)
 	text("SOMBRA", Vector2(32, 100), 56, PAPER, true)
 	text("DEL ECLIPSE", Vector2(35, 139), 37, WARM, true)
+	var sheen: float = fposmod(moment*0.16, 1.0)
+	var sheen_x: float = 20.0 + sheen*420.0
+	if sheen < 0.55:
+		draw_colored_polygon(PackedVector2Array([Vector2(sheen_x,96),Vector2(sheen_x+26,96),Vector2(sheen_x+8,146),Vector2(sheen_x-18,146)]), Color(1.0,0.96,0.86,0.07))
+	block(36,282,220,1,Color(WARM,0.5))
+	text("BEAT 'EM UP ARCADE   ·   ACCIÓN DE SOMBRAS", Vector2(37,305), 9, Color(PAPER,0.72), true)
 	if game.mobile_mode:
 		button(Rect2(35, 148, 289, 48), "Jugar", game.begin, true)
 		button(Rect2(35, 206, 91, 36), "Sectores", game.open_sectors)
@@ -816,29 +956,36 @@ func draw_title() -> void:
 	text("ESTILO DE COMBATE", Vector2(36, 243), 10, SOFT, true)
 	button(Rect2(35, 250, 128, 27), "1  Sombra veloz", game.set_style.bind(0), game.hero_style == 0)
 	button(Rect2(171, 250, 128, 27), "2  Eclipse pesado", game.set_style.bind(1), game.hero_style == 1)
-	text("RÉCORD %08d" % game.best, Vector2(36, 301), 10, MINT)
-	text("AUDIO %s" % ("NO" if game.muted or game.mute_lock else "SÍ"), Vector2(202, 301), 10, SOFT)
+	text("RÉCORD %08d" % game.best, Vector2(36, 293), 10, MINT)
+	text("AUDIO %s" % ("NO" if game.muted or game.mute_lock else "SÍ"), Vector2(202, 293), 10, SOFT)
+	text("%d FPS  ·  CALIDAD %s" % [game.fps_limit, game.quality_name()], Vector2(36, 325), 9, Color(SOFT,0.85))
+	text("F10 FPS   ·   F11 PANTALLA   ·   M AUDIO", Vector2(36, 341), 9, Color(SOFT,0.7))
 
 func draw_dialog(title: String,message: String,label: String,action: Callable) -> void:
-	block(0,0,640,360,Color("#0a162bc0"))
-	block(106,76,428,211,Color("#111f2af5"))
-	outline(106,76,428,211,Color("#6b8590"))
-	block(132,98,35,2,WARM)
-	text(title,Vector2(132,129),27,PAPER,true)
-	text(message,Vector2(133,152),11,SOFT)
-	var terminal: bool = game.mode in ["win","over"]
+	block(0,0,640,360,Color("#0a162bc4"))
+	var terminal: bool = game.mode in ["win","over","clear"]
+	var top := 70.0 if terminal else 78.0
+	var height := 222.0 if terminal else 206.0
+	var accent := WARM if game.mode in ["over","win"] else MINT
+	block(102,top-2,436,height+4,Color(0.02,0.03,0.06,0.55))
+	block(106,top,428,height,Color("#111f2af8"))
+	block(106,top,428,2,accent)
+	block(106,top+2,428,1,Color(accent,0.35))
+	block(132,top+22,36,2,accent)
+	text(title,Vector2(132,top+52),26,PAPER,true)
+	text(message,Vector2(133,top+74),11,SOFT)
 	if terminal:
-		text("Bajas %d    Secretos %d    Botín %d" % [game.stats.kills,game.stats.secrets,game.stats.loot],Vector2(133,175),11,MINT)
-	var primary_y := 191.0 if terminal else 171.0
+		text("BAJAS %d    SECRETOS %d    BOTÍN %d" % [game.stats.kills,game.stats.secrets,game.stats.loot],Vector2(133,top+97),11,MINT)
+		text("COMBOS MÁX %d    ESQUIVAS %d" % [int(game.stats.get("combo",0)),int(game.stats.get("evaded",0))],Vector2(133,top+111),10,SOFT)
+	var primary_y := top+139.0 if terminal else top+112.0
 	button(Rect2(132,primary_y,376,32),label,action,true)
 	if game.mode == "pause":
-		button(Rect2(132,215,117,28),"Reiniciar",game.begin)
-		button(Rect2(261,215,117,28),"Menú principal",game.to_title)
-		button(Rect2(391,215,117,28),"Opciones",game.open_submenu.bind("options"))
-		button(Rect2(132,252,376,24),"Controles",game.open_submenu.bind("controls"))
+		button(Rect2(132,top+139,117,27),"Reiniciar",game.begin)
+		button(Rect2(261,top+139,117,27),"Menú principal",game.to_title)
+		button(Rect2(391,top+139,117,27),"Opciones",game.open_submenu.bind("options"))
+		button(Rect2(132,top+173,376,24),"Controles",game.open_submenu.bind("controls"))
 	elif terminal:
-		button(Rect2(132,235,148,27),"Menú principal",game.to_title)
-
+		button(Rect2(132,top+178,180,27),"Menú principal",game.to_title)
 func draw_controls() -> void:
 	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
 	block(0,0,640,360,Color("#101c28b0"))
@@ -869,23 +1016,29 @@ func draw_controls() -> void:
 
 func draw_sectors() -> void:
 	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
-	block(0,0,640,360,Color("#101c28b0"))
+	block(0,0,640,360,Color("#101c28b8"))
 	text("SECTORES", Vector2(28,48), 28, PAPER, true)
+	text("ELEGÍ UN FRENTE DE COMBATE", Vector2(29,63), 9, MINT)
 	button(Rect2(525,22,87,27), "Volver", game.to_title)
+	var accents := [MINT, Color("#a8dc9a"), Color("#8fb7ff"), Color("#d7b6ff")]
 	for i in range(4):
 		var cx := 28.0 + float(i % 2) * 296.0
-		var cy := 66.0 + floorf(i / 2.0) * 130.0
+		var cy := 72.0 + floorf(i / 2.0) * 136.0
 		var card := Rect2(cx, cy, 288, 122)
 		var hovering := card.has_point(pointer)
+		if hovering:
+			card.position.y -= 3.0
 		var preview: Texture2D = SECTOR_ART[i][2]
-		draw_texture_rect(preview, Rect2(cx,cy,288,98), false, Color.WHITE if hovering else Color("#e0e4e7"))
-		block(cx,cy+98,288,24,Color("#263b46" if hovering else "#172733"))
-		outline(cx,cy,288,122,WARM if hovering else Color("#78929d"))
-		text(str(i+1), Vector2(cx+10,cy+114), 12, WARM, true)
-		text(game.NAMES[i], Vector2(cx+32,cy+114), 12, PAPER, true)
+		block(card.position.x+4,card.position.y+5,288,122,Color(0.01,0.02,0.04,0.45))
+		draw_texture_rect(preview, Rect2(card.position.x,card.position.y,288,96), false, Color.WHITE if hovering else Color("#cfd6dc"))
+		block(card.position.x,card.position.y+96,288,26,Color("#203341" if hovering else "#14232f"))
+		block(card.position.x,card.position.y+96,288,2,accents[i])
+		outline(card.position.x,card.position.y,288,122,accents[i] if hovering else Color("#78929d"))
+		text("%02d" % (i+1), Vector2(card.position.x+10,card.position.y+114), 12, accents[i], true)
+		text(game.NAMES[i], Vector2(card.position.x+32,card.position.y+114), 12, PAPER, true)
+		text(game.BOSSES[i], Vector2(card.position.x+158,card.position.y+114), 9, Color(accents[i],0.85))
 		buttons[card] = game.begin_at.bind(i)
 	text("1–4 Seleccionar   Esc Volver", Vector2(28,343), 10, SOFT)
-
 func draw_options() -> void:
 	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
 	block(0,0,640,360,Color("#101c28a8"))
@@ -901,7 +1054,9 @@ func draw_options() -> void:
 	option_row(4, "Volumen", "%+d dB" % int(game.mix_volume_db), game.cycle_volume)
 	option_row(5, "Modo de pantalla", "Pantalla completa" if game.fullscreen else "Ventana", game.toggle_window)
 	option_row(6, "Audio", "Silenciado" if game.muted or game.mute_lock else "Activo", game.toggle_sound)
-	text("Auto ajusta calidad segun FPS reales. 60/120 FPS seleccionables.", Vector2(40,314), 9, MINT)
+	text("Auto ajusta calidad segun FPS reales. 60/120 FPS seleccionables.", Vector2(40,304), 9, MINT)
+	var eff_name: String = ["BAJO","MEDIO","ALTO"][game.effective_quality]
+	text("PERFIL ACTIVO: %s   ·   VENTANA %s" % [eff_name, game.res_label()], Vector2(40,320), 10, WARM, true)
 	text("Esc Volver", Vector2(28,344), 10, SOFT)
 
 func option_row(number: int, label: String, value: String, action: Callable) -> void:

@@ -5,6 +5,7 @@ const GLOW := [Color("#ffbf70"), Color("#f5e6a2"), Color("#7cd5ff"), Color("#ff9
 const INK := [Color("#372537"), Color("#102736"), Color("#15162f"), Color("#231825")]
 const DUST := [Color("#ffe8ad99"), Color("#ff9947cc"), Color("#a7dfff99"), Color("#ffae48d9")]
 var sky := Node2D.new()
+var mid := Node2D.new()
 var floor_layer := Node2D.new()
 var light_layer := Node2D.new()
 var near := Node2D.new()
@@ -29,7 +30,7 @@ func _ready() -> void:
 	soft.fill = GradientTexture2D.FILL_RADIAL
 	soft.fill_from = Vector2(0.5,0.5)
 	soft.fill_to = Vector2(1.0,0.5)
-	for layer in [sky,floor_layer,light_layer]:
+	for layer in [sky,mid,floor_layer,light_layer]:
 		add_child(layer)
 	# Bake the long strip of pennants / leaves once, including the soft halo.
 	trim_cache.size = Vector2i(4064,256)
@@ -45,6 +46,7 @@ func _ready() -> void:
 	trim.scale = Vector2(0.5,0.5)
 	add_child(trim)
 	sky.draw.connect(paint_sky)
+	mid.draw.connect(paint_mid)
 	floor_layer.draw.connect(paint_floor)
 	light_layer.draw.connect(paint_light)
 	near.draw.connect(paint_near)
@@ -55,7 +57,7 @@ func select(index: int, textures: Array, width: float, quality: int) -> void:
 	length = width
 	ratio = (float(art[3])-640.0)/(length-640.0)
 	set_detail(quality)
-	for layer in [sky,floor_layer,light_layer,near]:
+	for layer in [sky,mid,floor_layer,light_layer,near]:
 		layer.queue_redraw()
 
 func set_detail(quality: int) -> void:
@@ -69,6 +71,7 @@ func dust_color() -> Color:
 
 func scroll(origin: Vector2) -> void:
 	sky.position = Vector2(-origin.x*ratio,-origin.y*0.35)
+	mid.position = Vector2(-origin.x*0.42,-origin.y*0.52)
 	floor_layer.position = -origin
 	light_layer.position = -origin
 	trim.position = Vector2(-origin.x*0.63,-origin.y*0.72-2)
@@ -97,12 +100,38 @@ func paint_floor() -> void:
 		floor_layer.draw_texture_rect(art[1],Rect2(x,156,w+0.25,164),false,tint)
 		x += w
 		tile += 1
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1200 + sector
+	# Material pass: seams, wet sheen and reflected accents per sector.
+	if sector == 2:
+		for i in range(0, int(length), 96):
+			floor_layer.draw_line(Vector2(i,160),Vector2(i+34,300),Color("#8fb4e8",0.05),1.0)
+		for i in range(26):
+			var px := rng.randf_range(0,length)
+			var py := rng.randf_range(190,292)
+			floor_layer.draw_texture_rect(soft,Rect2(px,py,rng.randf_range(40,110),10),false,Color("#9fc8ff",0.06))
+	elif sector == 0:
+		for i in range(0, int(length), 128):
+			floor_layer.draw_line(Vector2(i,162),Vector2(i+52,300),Color("#c89a68",0.05),1.0)
+		for i in range(20):
+			var px := rng.randf_range(0,length)
+			floor_layer.draw_rect(Rect2(px, rng.randf_range(176,292), rng.randf_range(20,70), 1), Color("#ffe0b0",0.05))
+	elif sector == 1:
+		for i in range(34):
+			var px := rng.randf_range(0,length)
+			var py := rng.randf_range(170,296)
+			floor_layer.draw_line(Vector2(px,py),Vector2(px+rng.randf_range(6,26),py+rng.randf_range(-3,3)),Color("#a8c890",0.05),1.0)
+	else:
+		for i in range(24):
+			var px := rng.randf_range(0,length)
+			var py := rng.randf_range(170,296)
+			floor_layer.draw_rect(Rect2(px,py,rng.randf_range(18,60),1),Color("#e8d8c8",0.05))
+
 	# A soft contact band along the horizon anchors the walkable plane.
 	band(floor_layer,156,17,Color(INK[sector],0.26),Color(INK[sector],0))
 	band(floor_layer,258,62,Color(INK[sector],0),Color(INK[sector],0.36))
 	# Stage-specific ground marks.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1200 + sector
 	for i in range(55):
 		var px := rng.randf_range(0,length)
 		var py := rng.randf_range(172,292)
@@ -246,3 +275,22 @@ func branch(x: float, rng: RandomNumberGenerator, ink: Color) -> void:
 			var w := d.orthogonal()*0.17
 			var col := ink.lerp(Color("#475130"),rng.randf_range(0,0.78))
 			near.draw_colored_polygon(PackedVector2Array([mid,mid+d*0.5+w,mid+d,mid+d*0.45-w]),col)
+
+
+func paint_mid() -> void:
+	# Atmospheric distant ridge: soft, low-contrast depth between sky and floor.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3100 + sector
+	var col: Color = [Color("#2a1d22"),Color("#12261d"),Color("#141a30"),Color("#241a2a")][sector]
+	col.a = 0.16
+	var x := -40.0
+	while x < length*0.5+360.0:
+		var w := rng.randf_range(110,210)
+		var h := rng.randf_range(12,42)
+		mid.draw_colored_polygon(PackedVector2Array([
+			Vector2(x,156),Vector2(x+w*0.25,156-h),Vector2(x+w*0.55,156-h*0.7),
+			Vector2(x+w*0.8,156-h*1.15),Vector2(x+w,156)]), col)
+		if sector == 2 or sector == 3:
+			var sx := x + w*rng.randf_range(0.2,0.8)
+			mid.draw_line(Vector2(sx,156),Vector2(sx,156-h-rng.randf_range(14,34)),Color(col,0.5),2)
+		x += w*0.72 + rng.randf_range(20,70)

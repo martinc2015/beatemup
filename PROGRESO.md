@@ -439,7 +439,8 @@ inja/src/qa.gd (previo), docs/, PROGRESO.md.
 
 ### Estado
 - Iteraciones completadas en este bloque: 4/60 (Bloque 1 en curso).
-- Validación: --quit-after 1 OK; egresion.py combat jump boss1 regenterain hazard campaign 6/6 OK.
+- Validación: --quit-after 1 OK; 
+egresion.py combat jump boss1 regenterain hazard campaign 6/6 OK.
 - Pendiente: continuar desde iteración 5 del Bloque 1 sin detenerse entre bloques.
 
 ## 34 — Continuación Bloque 1/2 (Codex, 2026-12-20, desde b7dc118)
@@ -471,3 +472,31 @@ inja/src/qa.gd (previo), docs/, PROGRESO.md.
 
 ### Nota
 Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocaron otros procesos.
+
+## 35 — Bloques 1-5 (parcial): evolución visual, animación y rendimiento (desde 3c241d4)
+
+### Iteraciones completadas en esta ronda (32 nuevas; total 42/60)
+**Bloque 1 (10/10):** 7 impacto direccional/spark reescrito (`view.gd draw_impact`: core direccional, doble anillo, escombros, esquirlas en golpes pesados); 10 capturas comparativas y ajustes (bug de tinte de etapa que se sobrescribía en `fighter.gd`, capa media opaca reemplazada por cresta atmosférica, foreground anclado).
+**Bloque 2 (10/10):** 13 ambiente animado por sector (sombras de nubes a la deriva, siluetas foreground con vaivén); 14 parallax real con capa `mid` a 0.42 del scroll; 15 materiales de suelo (juntas, brillo húmedo y reflejos por sector); 16 transición de sector (`stage_intro` wipe + rótulo); 17 oclusores foreground anclados a bordes con parallax 1.16; 18 iluminación local (charcos de luz de farol con parpadeo); 19 identidad visual por nivel (palmeras/árboles/cadenas/torii en foreground, materiales y clima propios); 20 capturas de escenarios revisadas (`evidencias/ninjas/b2_*`, `b3_*`).
+**Bloque 3 (6/10):** 21 blending suave de pose (`_smooth_x/_smooth_y/_smooth_lean/_smooth_bob` con easing exponencial); 22 caminata/carrera con bob y lean proporcionales a la velocidad; 24 buffer de entrada extendido a la recuperación de técnica (0.34s) para ataque/esquiva/salto; 25 cámara con elevación suave en saltos/plataformas (`camera_lift`); 26 hitstop escalado por combo en golpes pesados; 29 identidad de roles (anillos de rango ranger/heavy/runner y estelas de velocidad del runner).
+**Bloque 4 (10/10):** 31 HUD moderno (pulso de puntaje, anillo temporizador de combo, pulso de vida baja, flash de daño en bordes); 32 título con brillo diagonal, subtítulo y ayudas de configuración; 33 banner de sector/jefe rediseñado (numeral fantasma, barras de acento, letterbox y anillos animados de jefe); 34 diálogos modernizados (pausa/fin/clear/win con panel, acento y estadísticas); 35 jerarquía tipográfica en diálogos/banner/cartas; 36 feedback de combo/puntaje (pulso de score, color por rango, anillo de ventana); 37 VFX de intro de jefe (anillos + letterbox); 38 cámara de impacto direccional (`kick`); 39 opciones con perfil activo y cartas de sector con hover/acento; 40 capturas de presentación revisadas (menú, banner, gameplay).
+**Bloque 5 (6/10):** 41 profiling ejecutado; 42 menos alloc por tick (`STAGE_TINT` constante en `fighter.gd`); 43 gating por calidad de foreground/charco de luz/sombras de nube; 46 prueba web en Edge headless; 47 benchmark 60/120 en RX 6600; 49 benchmarks registrados.
+
+### Pendientes exactos (18 restantes)
+- Bloque 3: 23 animaciones hurt/death más naturales; 27 knockback pulido; 28 animaciones de jefe; 30 QA de sensación.
+- Bloque 5: 44 optimización física/IA/anim; 45 carga de recursos; 48 calibración auto-quality; 50 cierre de rendimiento.
+- Bloque 6: 51-60 playtest integral, corregir arte pobre, stutter/regresiones, pulido por nivel, auditoría, benchmarks comparativos y cierre.
+
+### Validación ejecutada
+- `godot --headless --path ninja --quit-after 1` => OK.
+- `python -B dev/regresion.py combat jump boss1 regenterain hazard campaign` => **6/6 OK**.
+- Benchmark real RX 6600, 1280x720, `crowd` 6s: **120.10 FPS**, 1% low **114.21**, p99 **8.68 ms**, 0 frames >16.67ms, 143 draw calls, 92.9 MB peak.
+- Benchmark `boss1` 6s: **120.21 FPS**, 1% low **115.24**, p99 **8.63 ms**, 0 frames >16.67ms, 100 draw calls.
+- Web Edge headless (misma build, 1280x720, 7s ventana): **54.70 FPS** media / 1% low **52.22** / p95 18.6ms / p99 19.1ms / 0 frames >33.33ms (RAF headless limitado ~60; no prueba de monitor real).
+- Ejecutable Windows exportado arranca headless y sale con código 0. `shinobi_smoke.py` no pudo correr por fail-safe de PyAutoGUI (mouse en esquina); no se forzó para no interferir con el escritorio.
+
+### Artefactos
+- Windows: `dist/Sombra del Eclipse.exe` reexportado (Godot 4.7.2).
+- Web: `docs/index.html`, `docs/index.pck` reexportados.
+- Capturas: `evidencias/ninjas/b2_coast`, `b2_storm`, `b3_canal`, `b3_core`, benchmarks `perf_b4/perf_b5/perf_b6`.
+
