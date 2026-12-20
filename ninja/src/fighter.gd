@@ -170,6 +170,7 @@ func sim(dt: float) -> void:
 			queue_time -= dt
 			if state in ["idle","walk"]:
 				queue_time = 0
+				world.stats["buffered_exec"] = int(world.stats.get("buffered_exec", 0)) + 1
 				hero_action(queued_action)
 		hero_step(dt)
 	else:
@@ -396,6 +397,7 @@ func hero_action(action: String) -> void:
 	if (state == "land" and action != "dodge") or (state == "hurt" and clock >= 0.15) or (state == "cast" and clock >= 0.10) or (state == "dodge" and clock >= T.DODGE_TIME-0.09) or (state == "special" and clock >= 0.34 and action in ["attack","dodge","jump"]):
 		queued_action = action
 		queue_time = 0.115
+		world.stats["queued_inputs"] = int(world.stats.get("queued_inputs", 0)) + 1
 		return
 	if state == "hurt":
 		return
@@ -477,6 +479,7 @@ func hero_step(dt: float) -> void:
 				combo += 1
 				buffered = 0
 				set_state("attack")
+				world.stats["combo_chains"] = int(world.stats.get("combo_chains", 0)) + 1
 				world.sound("swing")
 			else:
 				buffered = 0

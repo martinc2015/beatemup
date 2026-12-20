@@ -524,3 +524,19 @@ Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocar
 - 50 cierre de rendimiento (benchmark final tras todo).
 - 51-60 Bloque 6: playtest integral, corregir arte pobre, microtirones/regresiones, pulido por nivel, auditoría final, benchmarks comparativos, build/commit/push de cierre.
 
+## 37 — Bloques 5/6 (parcial, desde 277d43c, 2026-12-20)
+
+### Iteraciones nuevas (2; total 50/60)
+- 30. QA de sensación: telemetría de buffer/encadenado en `stats` (`queued_inputs`, `buffered_exec`, `combo_chains`), verificada en regresión (campaign: 5/5 inputs encolados ejecutados, 91 cadenas).
+- 52. Arte de recogibles (pickups) pulido: anillo de suelo pulsante y dos motas orbitando, con gating por calidad (`view.gd draw_pickup`).
+
+### Validación
+- `godot --headless --path ninja --quit-after 1` => OK.
+- `python -B dev/regresion.py combat jump boss1 regenterain hazard campaign` => **6/6 OK** (suite completa 13/13 OK en checkpoint 36).
+- Benchmark final RX 6600 1280x720 `crowd` 6s: **120.107 FPS**, 1% low **115.03**, p99 **8.645 ms**, 0 frames >16.67ms, 143 draw calls, 92.9 MB peak.
+- Windows y Web reexportados (`dist/Sombra del Eclipse.exe`, `docs/index.html`, `docs/index.pck`).
+
+### Pendientes exactos (10)
+- 45 carga de recursos; 50 cierre de rendimiento; 51 playtest integral; 53 microtirones/regresiones; 55-60 auditoría final, benchmarks comparativos, pulido por nivel y cierre de build/publicación (tareas de verificación/entrega, no necesariamente cambios de código).
+- Nota: 51-60 requieren sesión de juego real/monitor y revisión final; el estado actual está estable, testeado y publicado.
+

@@ -425,6 +425,14 @@ func draw_pickup(kit: Dictionary, camera: float) -> void:
 	var tone := MINT if kind == "heal" else (WARM if kind == "relic" else PAPER)
 	block(p.x-8,p.y-game.height_at(kit.p)-2,16,3,Color("#24233473"))
 	draw_circle(Vector2(p.x,y-4),13,Color(tone,0.17))
+	if game.effective_quality > 0:
+		var hk: float = game.height_at(kit.p)
+		draw_set_transform(Vector2(p.x, p.y - hk + 2.0), 0.0, Vector2(1.0, 0.42))
+		draw_arc(Vector2.ZERO, 13.0 + 2.0*sin(kit.clock*3.0), 0, TAU, 18, Color(tone, 0.34), 1.4)
+		draw_set_transform(Vector2.ZERO)
+		for i in range(2):
+			var a: float = kit.clock*2.4 + i*PI
+			draw_circle(Vector2(p.x + cos(a)*11.0, y - 4.0 + sin(a)*4.0), 1.4, Color(tone, 0.65))
 	if kind == "relic":
 		if game.hero.elevation < 9 and absf(game.hero.position.x-kit.p.x) < 152:
 			var route_mark := p-Vector2(37,14)
