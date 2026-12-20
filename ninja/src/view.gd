@@ -9,12 +9,13 @@ const DEBRIS = preload("res://assets/scenery/salt_debris.png")
 const WALKWAY = preload("res://assets/scenery/salt_walkway.png")
 const PROP_TONES := [Color.WHITE, Color("#dfebcf"), Color("#aebbe0"), Color("#e4d3ba")]
 const VIGNETTE = preload("res://assets/vignette.png")
-const SECTOR_ART := {
-	0: [preload("res://assets/scenery/coast_panorama.webp"), preload("res://assets/scenery/coast_floor.webp"), preload("res://assets/scenery/coast_preview.webp"), 1110.0],
-	1: [preload("res://assets/scenery/forest_panorama.webp"), preload("res://assets/scenery/forest_floor.webp"), preload("res://assets/scenery/forest_preview.webp"), 1060.0],
-	2: [preload("res://assets/scenery/storm_panorama.webp"), preload("res://assets/scenery/storm_floor.webp"), preload("res://assets/scenery/storm_preview.webp"), 940.0],
-	3: [preload("res://assets/scenery/sanctuary_panorama.webp"), preload("res://assets/scenery/sanctuary_floor.webp"), preload("res://assets/scenery/sanctuary_preview.webp"), 880.0],
-}
+const SECTOR_ART_PATHS := [
+	["res://assets/scenery/coast_panorama.webp", "res://assets/scenery/coast_floor.webp", "res://assets/scenery/coast_preview.webp", 1110.0],
+	["res://assets/scenery/forest_panorama.webp", "res://assets/scenery/forest_floor.webp", "res://assets/scenery/forest_preview.webp", 1060.0],
+	["res://assets/scenery/storm_panorama.webp", "res://assets/scenery/storm_floor.webp", "res://assets/scenery/storm_preview.webp", 940.0],
+	["res://assets/scenery/sanctuary_panorama.webp", "res://assets/scenery/sanctuary_floor.webp", "res://assets/scenery/sanctuary_preview.webp", 880.0],
+]
+static var _sector_art_cache: Dictionary = {}
 const CONTROL_ROWS := [
 	["Moverse y cambiar de carril", "Flechas o WASD"],
 	["Correr", "Doble toque y sostené Izq./Der. o A/D"],
@@ -78,6 +79,13 @@ var _shown_score := -1
 var _score_pulse := 0.0
 var _shown_hp := -1
 var _hurt_flash := 0.0
+
+static func sector_art(index: int) -> Array:
+	var key := clampi(index, 0, SECTOR_ART_PATHS.size() - 1)
+	if not _sector_art_cache.has(key):
+		var paths: Array = SECTOR_ART_PATHS[key]
+		_sector_art_cache[key] = [load(paths[0]), load(paths[1]), load(paths[2]), paths[3]]
+	return _sector_art_cache[key]
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -1036,7 +1044,7 @@ func draw_sectors() -> void:
 		var hovering := card.has_point(pointer)
 		if hovering:
 			card.position.y -= 3.0
-		var preview: Texture2D = SECTOR_ART[i][2]
+		var preview: Texture2D = sector_art(i)[2]
 		block(card.position.x+4,card.position.y+5,288,122,Color(0.01,0.02,0.04,0.45))
 		draw_texture_rect(preview, Rect2(card.position.x,card.position.y,288,96), false, Color.WHITE if hovering else Color("#cfd6dc"))
 		block(card.position.x,card.position.y+96,288,26,Color("#203341" if hovering else "#14232f"))

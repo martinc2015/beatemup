@@ -534,7 +534,7 @@ func prepare_stage(index: int) -> void:
 	set_music("stage"+str(stage))
 	camera_x = 0
 	previous_camera = 0
-	scenery.select(index,View.SECTOR_ART[index],stage_width(),quality)
+	scenery.select(index,View.sector_art(index),stage_width(),quality)
 	scenery.scroll(render_origin)
 	ambient_motes.color = scenery.dust_color()
 	if index == 0:

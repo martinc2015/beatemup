@@ -1,13 +1,16 @@
 extends CharacterBody2D
 
 const T = preload("res://src/tuning.gd")
-const BRONCE_ATLAS = preload("res://assets/scenery/bronce.png")
-const SOMBRA_ATLAS = preload("res://assets/scenery/sombra.png")
-const REN_ATLAS = preload("res://assets/scenery/ren.png")
-const GUARD_ATLAS = preload("res://assets/scenery/guard.png")
-const RANGER_ATLAS = preload("res://assets/scenery/ranger.png")
-const HEAVY_ATLAS = preload("res://assets/scenery/heavy.png")
-const REGENT_ATLAS = preload("res://assets/scenery/regent.png")
+const ATLAS_PATHS := {
+	"bronce": "res://assets/scenery/bronce.png",
+	"sombra": "res://assets/scenery/sombra.png",
+	"ren": "res://assets/scenery/ren.png",
+	"guard": "res://assets/scenery/guard.png",
+	"ranger": "res://assets/scenery/ranger.png",
+	"heavy": "res://assets/scenery/heavy.png",
+	"regent": "res://assets/scenery/regent.png",
+}
+static var _atlas_cache: Dictionary = {}
 const REN_FRAMES := {
 	"idle": [0, 1], "walk": [2, 3, 2, 3], "strike": [4, 5, 6],
 	"strike2": [6, 5, 1], "strike3": [4, 5, 6], "jump": [7], "dive": [8],
@@ -122,14 +125,19 @@ func art_scale() -> float:
 		"hero": return 0.38
 	return 0.36
 
+static func atlas_for(key: String) -> Texture2D:
+	if not _atlas_cache.has(key):
+		_atlas_cache[key] = load(ATLAS_PATHS.get(key, ATLAS_PATHS["guard"]))
+	return _atlas_cache[key]
+
 func painted_atlas() -> Texture2D:
 	match role:
-		"hero": return REN_ATLAS
-		"guard", "runner", "duelist": return GUARD_ATLAS
-		"ranger": return RANGER_ATLAS
-		"heavy": return HEAVY_ATLAS
-		"boss": return [BRONCE_ATLAS, SOMBRA_ATLAS, RANGER_ATLAS, REGENT_ATLAS][world.stage]
-	return null
+		"hero": return atlas_for("ren")
+		"guard", "runner", "duelist": return atlas_for("guard")
+		"ranger": return atlas_for("ranger")
+		"heavy": return atlas_for("heavy")
+		"boss": return atlas_for(["bronce", "sombra", "ranger", "regent"][world.stage])
+	return atlas_for("guard")
 
 func frames_for_skin() -> SpriteFrames:
 	var atlas := painted_atlas()
@@ -137,8 +145,8 @@ func frames_for_skin() -> SpriteFrames:
 	if sheets.has(index):
 		return sheets[index]
 	# The legacy 6336×2640 sheet is only needed for skins without painted art.
-	var source: Texture2D = atlas if atlas else load("res://assets/combat_big.png")
-	var poses: Dictionary = REN_FRAMES if role == "hero" else (ENEMY_FRAMES if atlas else FRAMES)
+	var source: Texture2D = atlas if atlas else atlas_for("guard")
+	var poses: Dictionary = REN_FRAMES if role == "hero" else ENEMY_FRAMES
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	for name in poses:

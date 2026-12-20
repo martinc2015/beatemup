@@ -540,3 +540,21 @@ Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocar
 - 45 carga de recursos; 50 cierre de rendimiento; 51 playtest integral; 53 microtirones/regresiones; 55-60 auditoría final, benchmarks comparativos, pulido por nivel y cierre de build/publicación (tareas de verificación/entrega, no necesariamente cambios de código).
 - Nota: 51-60 requieren sesión de juego real/monitor y revisión final; el estado actual está estable, testeado y publicado.
 
+
+## 38 – Iteración 45: carga de recursos optimizada (51/60)
+
+### Cambios
+- `ninja/export_presets.cfg`: `exclude_filter` amplía la exclusión de assets legacy no referenciados por código (`combat*.png`, `cover2/3.png`, `portada.png`, `portrait.png`, `paint*.png`, `zone*.png`, `sky_*.png`, `prop_*.png`, `fog.png`, `grain.png`, `silhouette.png`, `audio/score.json`) en ambos presets (Windows x64 y Web).
+- `ninja/src/view.gd`: los 12 recursos de escenario (panorama/piso/preview de 4 sectores) se cargan de forma perezosa por sector con caché estática (`sector_art(index)`); `main.gd` y la galería de sectores usan la API nueva.
+- `ninja/src/fighter.gd`: los 7 atlas pintados se cargan de forma perezosa con caché estática (`atlas_for`); se elimina la referencia a `combat_big.png` (fallback legacy muerto).
+
+### Validación
+- `godot --headless --path ninja --quit-after 1` => OK.
+- Regresión completa `python -B dev/regresion.py` => **13/13 OK**.
+- Benchmarks 1280x720 6s: `crowd` **120.311 FPS**, `boss1` **120.261 FPS**.
+- `docs/index.pck`: **51,600,784 → 33,404,832 bytes** (-18.2 MB, -35.2%); `dist/Sombra del Eclipse.exe`: **160.9 → 142.7 MB**.
+- Build web verificada en Edge headless con capturas (`evidencias/ninjas/rev45_web_title.png`, `rev45_web_play.png`): título y sector 1 renderizan arte y HUD sin errores de consola; `bench_web_real3.py` ~55 FPS (límite RAF headless).
+- Exe Windows reexportado y arranque headless exit 0; pck contiene recursos lazy (sectores, atlas, audio) y excluye los legacy.
+
+### Pendientes exactos (9)
+- 50 cierre de rendimiento; 51 playtest integral; 53 microtirones/regresiones; 55-60 pulido por nivel, auditoría final, benchmarks comparativos y cierre.
