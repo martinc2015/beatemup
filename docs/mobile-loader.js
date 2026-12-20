@@ -1,13 +1,31 @@
 // The desktop pack remains the same. Reuse its assets and load only the small mobile update.
-export function usesTouchLayout(nav = navigator) {
-  return /android|iphone|ipod|ipad/i.test(nav.userAgent) ||
-    (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
-}
-
-const read = async (href) => {
+const read = async (href, onBytes) => {
   const result = await fetch(href, { credentials: "same-origin" });
   if (!result.ok) throw new Error("No se pudo cargar la versión para celular. Recargá la página.");
-  return new Uint8Array(await result.arrayBuffer());
+  if (!onBytes || !result.body) {
+    const bytes = new Uint8Array(await result.arrayBuffer());
+    onBytes?.(bytes.length);
+    return bytes;
+  }
+  const expected = Number(result.headers.get("Content-Length"));
+  if (!Number.isSafeInteger(expected) || expected <= 0 || expected > 100_000_000 ||
+      result.headers.get("Content-Encoding") || result.headers.get("Transfer-Encoding")) {
+    const bytes = new Uint8Array(await result.arrayBuffer());
+    onBytes(bytes.length);
+    return bytes;
+  }
+  const reader = result.body.getReader();
+  const bytes = new Uint8Array(expected);
+  let offset = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes.set(value, offset);
+    offset += value.length;
+    onBytes(offset);
+  }
+  if (offset !== expected) throw new Error("La descarga quedó incompleta.");
+  return bytes;
 };
 
 const equal = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
@@ -50,11 +68,16 @@ export async function installMobilePack(base, diff) {
   return result.buffer;
 }
 
-export async function startMobile(engine, config, progress, update = "mobile-v1.delta") {
-  // Start WebAssembly and the assets concurrently; the archive itself is still the default desktop one.
-  const loading = Promise.all([read(config.mainPack), read(update)])
-    .then(([base, diff]) => installMobilePack(base, diff))
+export async function startMobile(engine, config, progress, describe, update = "mobile-v1.delta") {
+  // Report actual asset bytes, not an invented overall percentage.
+  const packSize = config.fileSizes[config.mainPack];
+  const loading = Promise.all([read(config.mainPack, loaded => progress(loaded, packSize)), read(update)])
+    .then(([base, diff]) => {
+      describe("Preparando el juego…");
+      progress(0, 0);
+      return installMobilePack(base, diff);
+    })
     .then(pack => engine.preloadFile(pack, "mobile.pck"));
   await Promise.all([loading, engine.init(config.executable)]);
-  return engine.start({ args: ["--main-pack", "mobile.pck", ...config.args], onProgress: progress });
+  return engine.start({ args: ["--main-pack", "mobile.pck", ...config.args] });
 }

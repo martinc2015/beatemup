@@ -2,6 +2,15 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
+		<script>
+			const mobileEclipse = /android|iphone|ipod|ipad/i.test(navigator.userAgent) ||
+				(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+			if (mobileEclipse) {
+				document.documentElement.classList.add("mobile-eclipse");
+				document.documentElement.lang = "es-AR";
+				document.documentElement.translate = false;
+			}
+		</script>
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>Sombra del Eclipse</title>
 		<style>
@@ -89,6 +98,60 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+#status-brand, #status-caption, #status-retry {
+	display: none;
+}
+.mobile-eclipse #status {
+	visibility: visible;
+	z-index: 1;
+	box-sizing: border-box;
+	padding: 1rem;
+	background: radial-gradient(ellipse at 50% 61%, #2a3a50 0%, #131c2d 56%, #0a1420 100%);
+}
+.mobile-eclipse #status-brand {
+	display: block;
+	max-width: 22ch;
+	margin: 0 0 .55rem;
+	color: #ffdda2;
+	font: 800 clamp(1.3rem, 5.8vmin, 2.35rem)/1.14 ui-monospace, monospace;
+	letter-spacing: .035em;
+	text-shadow: 2px 3px #49354d;
+	text-align: center;
+	text-wrap: balance;
+}
+.mobile-eclipse #status-caption {
+	display: block;
+	margin: 0;
+	color: #f4eff9;
+	font: 400 clamp(.87rem, 3.5vmin, 1rem)/1.4 system-ui, sans-serif;
+	text-align: center;
+}
+.mobile-eclipse #status-progress {
+	position: static;
+	display: block;
+	width: min(78vw, 21rem);
+	height: .65rem;
+	margin: 1.25rem 0 0;
+	accent-color: #ecc58f;
+}
+.mobile-eclipse #status-notice {
+	max-width: 29rem;
+	margin: 1rem 0;
+}
+.mobile-eclipse #status-retry:not([hidden]) {
+	display: block;
+	padding: .55rem 1.3rem;
+	border: 1px solid #f7d7a0;
+	border-radius: .4rem;
+	background: #ecc58f;
+	color: #151f2c;
+	font: 750 1rem system-ui, sans-serif;
+	cursor: pointer;
+}
+.mobile-eclipse #status[data-mode="notice"] #status-caption {
+	display: none;
+}
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -105,8 +168,11 @@ body {
 
 		<div id="status">
 			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
+			<p id="status-brand">SOMBRA DEL ECLIPSE</p>
+			<p id="status-caption" role="status">Cargando el juego…</p>
+			<progress id="status-progress" aria-label="Progreso de carga"></progress>
 			<div id="status-notice"></div>
+			<button type="button" id="status-retry" hidden>Reintentar</button>
 		</div>
 
 		<script src="index.js"></script>
@@ -133,6 +199,7 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
+		if (mobileEclipse) statusOverlay.dataset.mode = mode;
 		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
@@ -151,7 +218,14 @@ const engine = new Engine(GODOT_CONFIG);
 
 	function displayFailureNotice(err) {
 		console.error(err);
-		if (err instanceof Error) {
+		if (mobileEclipse) {
+			setStatusNotice(Engine.getMissingFeatures({threads: GODOT_THREADS_ENABLED}).length
+				? "Este navegador no puede abrir el juego. Probá en Chrome o Safari actualizado."
+				: "No se pudo cargar el juego. Revisá la conexión y reintentá.");
+			const retry = document.getElementById("status-retry");
+			retry.hidden = false;
+			retry.addEventListener("click", () => location.reload(), {once: true});
+		} else if (err instanceof Error) {
 			setStatusNotice(err.message);
 		} else if (typeof err === 'string') {
 			setStatusNotice(err);
@@ -208,10 +282,11 @@ const engine = new Engine(GODOT_CONFIG);
 				statusProgress.removeAttribute('max');
 			}
 		};
-		const mobile = /android|iphone|ipod|ipad/i.test(navigator.userAgent) ||
-			(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-		const loading = mobile
-			? import("./mobile-loader.js?v=1").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress))
+		const describeMobile = text => {
+			document.getElementById("status-caption").textContent = text;
+		};
+		const loading = mobileEclipse
+			? import("./mobile-loader.js?v=2").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile))
 			: engine.startGame({onProgress});
 		loading.then(() => {
 			setStatusMode('hidden');
