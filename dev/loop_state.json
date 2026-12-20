@@ -1,7 +1,7 @@
 {
-  "iterations_total": 12,
-  "dev_done": 12,
-  "qa_done": 12,
+  "iterations_total": 17,
+  "dev_done": 17,
+  "qa_done": 17,
   "history": [
     {
       "i": 1,
@@ -98,8 +98,48 @@
       "dev": "graphics from-baseline vignette.png c=1.02 s=1.01 sh=1.02",
       "qa": "qa boss1 code=0 problems=[]",
       "ts": "2026-12-20T13:43:39"
+    },
+    {
+      "i": 13,
+      "area": "manual-mix",
+      "ok": true,
+      "dev": "manual: hit VFX (dust smear+ring), hazard fire/spark anim, boss phase3 HUD ring/color; SFX hit/boss punchier (contacts+boss/special/warning/shuriken regen); wave2 coast runner->ranger, Regente pattern +ram; COMBO_WINDOW 1.45->1.5 + HUD uses T.COMBO_WINDOW",
+      "qa": "combate.gd 19/19 PASS; godot --headless --quit-after 1 (no script errors shown)",
+      "ts": "2026-12-20T13:50:17"
+    },
+    {
+      "i": 14,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics from-baseline coast_panorama.webp c=1.04 s=1.03 sh=1.02",
+      "qa": "qa relic code=0 problems=[]",
+      "ts": "2026-12-20T13:51:12"
+    },
+    {
+      "i": 15,
+      "area": "manual-mix",
+      "ok": true,
+      "dev": "manual mix (40/30/20/10): boss ram más legible (tell: línea de carga más gruesa + marca de suelo + círculo de impacto; strike: rastro de polvo/speed lines); audio/feel: arranque de ram usa hit_heavy en vez de warning genérico; contenido/combate: boss ram lane 16->18, recovery 1.30->1.18 para presión más clara y justa. Sin texturas nuevas ni bucles por frame.",
+      "qa": "combate.gd 19/19 PASS; godot headless --quit-after 1 sin errores de script (exit 1 por ObjectDB leak al cerrar); regresion boss1 OK (2699)",
+      "ts": "2026-12-20T13:59:30"
+    },
+    {
+      "i": 16,
+      "area": "audio",
+      "ok": true,
+      "dev": "audio regenerated code=0",
+      "qa": "qa jump code=0 problems=[]",
+      "ts": "2026-12-20T13:58:28"
+    },
+    {
+      "i": 17,
+      "area": "manual-mix",
+      "ok": true,
+      "dev": "manual mix (40/30/20/10): view.gd impacto pesado más legible (smear de suelo más visible + línea de suelo heavy, burst de polvo direccional de 3 trazos, núcleo blanco en heavy); generar_audio.py warning más agudo/metálico (stab 520->980 + ring) y regen warning.wav; main.gd oleada sanctuary-2 runner->guard (más presión corporal, mismo conteo); tuning.gd HIT_PAUSE 0.045->0.048 para peso sutil.",
+      "qa": "combate.gd 19/19 PASS; godot headless --quit-after 1 sin errores de script (exit 1 leak ObjectDB conocido); regresion boss1 OK (2699), combat OK (964)",
+      "ts": "2026-12-20T14:02:51"
     }
   ],
   "started_at": "2026-12-20T13:31:41",
-  "last": "2026-12-20T13:43:39"
+  "last": "2026-12-20T14:02:51"
 }

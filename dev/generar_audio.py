@@ -196,9 +196,10 @@ def sword_contact(t, seed, weight):
     crunch = band_noise(t, 250, 2400, seed + 1) * np.exp(-t * (50 - 10 * weight))
     low = np.sin(bend(t, 172 - 31 * weight, 102 - 30 * weight, 62))
     body = low * np.exp(-t * (29 - 9 * weight))
+    thump = np.sin(bend(t, 96 - 18 * weight, 58 - 10 * weight, 48)) * np.exp(-t * (22 - 6 * weight))
     wood = np.sin(TAU * (305 - 45 * weight) * t) * np.exp(-t * 39)
     blade = metal(t, 1750 - 210 * weight, 86)
-    return 0.58 * snap + 0.47 * crunch + (0.77 + 0.28 * weight) * body + 0.22 * wood + 0.16 * blade
+    return 0.58 * snap + 0.47 * crunch + (0.77 + 0.28 * weight) * body + 0.28 * thump + 0.22 * wood + 0.16 * blade
 
 
 def chime(t, notes, separation):
@@ -216,7 +217,7 @@ def effect(name, seconds, seed):
     cut = band_noise(t, 660, 6800, seed)
     match name:
         case "swing":
-            sound = whoosh(t, seed, 1560) + metal(t, 1530, 51) * 0.16
+            sound = whoosh(t, seed, 1620) * 1.05 + metal(t, 1530, 51) * 0.18 + band_noise(t, 1200, 5200, seed+3) * np.exp(-t*70) * 0.12
         case "hit":
             sound = sword_contact(t, seed, 0.0)
         case "hit_heavy":
@@ -229,7 +230,7 @@ def effect(name, seconds, seed):
             sound = impact(t, 148, seed, 0.44) * 0.64 + metal(t, 760, 26) * 0.48
         case "shuriken":
             flutter = (0.58 + 0.42 * np.cos(bend(t, 54, 24, 13))) * np.exp(-t * 11)
-            sound = cut * flutter * 0.36 + metal(t, 2500, 36) * 0.51
+            sound = cut * flutter * 0.42 + metal(t, 2600, 36) * 0.55 + np.sin(bend(t, 900, 1400, 30)) * np.exp(-t*22) * 0.08
         case "shot":
             sound = whoosh(t, seed, 1890) * 0.70 + impact(t, 207, seed + 1, 0.30) * 0.46
         case "jump":
@@ -244,11 +245,14 @@ def effect(name, seconds, seed):
             sound = whoosh(t, seed, 1820, -1) + impact(t, 54, seed + 1, 0.48)
             sound += 0.42 * chime(t, (57, 62, 69), 0.060)
         case "warning":
-            sound = chime(t, (65, 61), 0.12) * 0.56
+            stab = np.sin(bend(t, 520, 980, 28)) * np.exp(-t * 18)
+            ring = metal(t, 1320, 55) * 0.18
+            sound = stab * 0.62 + chime(t, (65, 61), 0.10) * 0.30 + ring
         case "trap":
             sound = impact(t, 84, seed, 0.42) + 0.38 * cut * np.exp(-t * 6)
         case "boss":
-            sound = drum(t, 58, False, seed) + 0.41 * chime(t, (49, 48), 0.18)
+            growl = np.sin(bend(t, 74, 42, 18)) * np.exp(-t * 6.5)
+            sound = drum(t, 58, False, seed) + 0.41 * chime(t, (49, 48), 0.18) + 0.22 * growl
         case "menu":
             sound = impact(t, 170, seed, 0.18) * 0.40 + chime(t, (69,), 0) * 0.34
         case "pickup":

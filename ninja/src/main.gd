@@ -10,12 +10,12 @@ const BOSSES = ["GUARDIÁN DE BRONCE", "LA SOMBRA DEL BOSQUE", "MUJIN DE LA TORM
 const WINDOW_SIZES := [Vector2i(1152,648), Vector2i(1280,720), Vector2i(1920,1080), Vector2i(800,450)]
 const SETTINGS_FILE := "user://opciones.cfg"
 const WAVES = [
-	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","runner"],["heavy","duelist","boss"]],
+	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","ranger"],["heavy","duelist","boss"]],
 	[["runner","duelist","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","heavy","duelist","boss"]],
 	[["ranger","runner","guard"],["duelist","ranger","heavy","runner"],["heavy","ranger","duelist"],["runner","heavy","ranger","boss"]],
-	[["heavy","ranger","runner"],["heavy","ranger","duelist","runner"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
+	[["heavy","ranger","runner"],["heavy","ranger","duelist","guard"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
 ]
-const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse"]]
+const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse","ram"]]
 const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss"]
 
 var hero
@@ -915,7 +915,10 @@ func cut_prop(attacker, reach: float, lane: float, damage: int) -> void:
 				prop.body.collision_layer = 0
 				score += 40
 				stats.props += 1
-				loot.append({"p":center,"clock":0.0,"kind":"stars"})
+				var kind := "stars"
+				if hero.health <= 4 and rng.randf() < 0.35:
+					kind = "heal"
+				loot.append({"p":center,"clock":0.0,"kind":kind})
 
 func steer(from: Vector2, desired: Vector2) -> Vector2:
 	var heading := Vector2(signf(desired.x),0)
@@ -1065,7 +1068,7 @@ func record_hit(target, kind: String, damage := 1) -> void:
 	var heavy: bool = kind in ["finisher","special","dive"] or target.health <= 0
 	var pause_time := 0.066 if heavy else (0.025 if kind == "shuriken" else T.HIT_PAUSE)
 	freeze = maxf(freeze,pause_time*(0.85 if target.role == "boss" else 1.0))
-	shake = maxf(shake,2.25 if heavy else (0.52 if kind == "shuriken" else 0.96))
+	shake = maxf(shake,2.6 if heavy else (0.52 if kind == "shuriken" else 1.05))
 	play_impact(kind, target.health <= 0)
 	var point: Vector2 = target.position-Vector2(0,30+target.altitude+target.elevation)
 	particles(point,Color("#99dfcd") if kind == "special" else Color("#ffd685"),16 if kind in ["finisher","special"] else T.FX_COUNT)
@@ -1206,11 +1209,14 @@ func slash(who, combo: int) -> void:
 
 func land_fx(point: Vector2) -> void:
 	var wet := stage == 2 and floor_limit(point.x)-point.y < 17.0
-	particles(point,Color("#a0dcd4") if wet else Color("#f0d1a1"),9 if wet else 8)
+	var dust := Color("#a0dcd4") if wet else (Color("#ffbf7a") if stage == 1 else (Color("#c7b8ff") if stage == 3 else Color("#f0d1a1")))
+	particles(point,dust,9 if wet else 8)
 	if not wet:
 		particles(point+Vector2(7,0),Color("#cbb28e"),5)
 	if wet:
 		visuals.append({"p":point,"life":0.20,"max":0.20,"type":"splash"})
+	else:
+		visuals.append({"p":point+Vector2(0,-2),"life":0.18,"max":0.18,"type":"blast"})
 
 func particles(point: Vector2, color: Color, count: int) -> void:
 	effect_budget += 1

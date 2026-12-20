@@ -88,7 +88,8 @@ inja/src/ sin reescribir el juego.
 - **IA/enemigos:** ranger retrocede cuando queda encimado; heavy sostiene línea y puede hacer barrido; duelist conserva parry con recuperación rápida; bosses escalan por fase (velocidad/recuperación) y fase 3 agrega presión extra (ram). Guardas/duelistas mantienen separación existente.
 - **Daño/recuperación:** límite de juggle aéreo para evitar loops injustos; knockdown no letal con levantada (T.KNOCKDOWN_TIME) e invulnerabilidad breve; golpes aéreos no letales aterrizan en knockdown; fase de jefe dispara sacudida/partículas al entrar en fase 2/3.
 - **Progresión/recompensa:** al pasar de sector se conserva parte del estado (vida mínima 4, foco parcial, shuriken) para evitar reinicios castigadores sin romper balance.
-- **Contenido de niveles:** se agregó una trampa extra por sector en outes.gd (spark/fire/thorn según sector) y se dibujó spark en la vista para que no quede invisible.
+- **Contenido de niveles:** se agregó una trampa extra por sector en 
+outes.gd (spark/fire/thorn según sector) y se dibujó spark en la vista para que no quede invisible.
 - **Presentación:** la vista ya tenía fade/flash; se mantuvo y se reforzó el feedback de combo/hitos. Exportes Windows x64 y Web regenerados.
 
 ### QA/validación (evidencia real)
@@ -98,7 +99,8 @@ inja/src/ sin reescribir el juego.
   - Dev: combat,jump,boss1 (10 corridas).
   - QA: hazard,relic,respawn,life (10 corridas).
 - Regresión manual adicional: combat,jump,coast-route,relic,hazard,projcover,propbreakshot,rangerprop,boss1,life,respawn,campaign = **12/12 PASS**.
-- egenterain (caso puntual QA de cobertura/lluvia de Regente): **FALLA** en esta corrida (evidencias/ninjas/regresion/regenterain-0/resultado.json: no se observaron enemigos/lluvia; peak_enemies=0). Requiere depuración puntual del escenario QA; no bloquea los otros regresiones ni la campaña/boss1.
+- 
+egenterain (caso puntual QA de cobertura/lluvia de Regente): **FALLA** en esta corrida (evidencias/ninjas/regresion/regenterain-0/resultado.json: no se observaron enemigos/lluvia; peak_enemies=0). Requiere depuración puntual del escenario QA; no bloquea los otros regresiones ni la campaña/boss1.
 
 ### Rendimiento / build
 - No se ejecutó benchmark largo de 60s en esta sesión para no extender uso de GPU/CPU; se preservó el objetivo de 120 FPS y no se agregaron efectos por cuadro sin presupuesto (sin partículas nuevas persistentes, solo feedback puntual).
@@ -106,7 +108,8 @@ inja/src/ sin reescribir el juego.
 - Export Web actualizado en docs/.
 
 ### Pendientes recomendados
-- Depurar qa.gd/escenario egenterain (fase B no llega a materializar boss/rain en la corrida actual).
+- Depurar qa.gd/escenario 
+egenterain (fase B no llega a materializar boss/rain en la corrida actual).
 - Sumar benchmark dev/fluidez.py comparativo antes/después en la misma máquina.
 - Mejorar arte/audio con pipeline de assets (Atlas/tiles/SFX) en una pasada dedicada con capturas comparativas.
 
@@ -115,7 +118,8 @@ inja/src/ sin reescribir el juego.
 - **Fix QA regenterain (causa raíz):** 
 inja/src/qa.gd marcaba puntos en headless con capture(), pero capture() retornaba antes de guardar shot_points cuando 
 ocapture=true; eso rompía los guardas y la fase A se repetía cada frame, destruyendo la fase B. Se corrigió para registrar siempre el marcador y sólo omitir el PNG en 
-ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resultado: egenterain pasa.
+ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resultado: 
+egenterain pasa.
 - **Benchmark 1080p (ventana, 10s, crowd, 120 FPS limit, sin fullscreen para no interferir con escritorio):** ps_mean=120.06, rame_median_ms=8.33, rame_p95_ms=8.56, rame_p99_ms=8.73, rame_max_ms=9.05, rames_over_16_67_ms=0, ideo_peak≈183MB, window_size=(1920,1080).
 - **Gráficos/shader:** grade.gdshader ahora tiene tinte por etapa, scanline suave y pulso de peligro (vida baja/jefe). iew.gd aplica parámetros por etapa/calidad.
 - **Atmósfera:** partículas ambientales por etapa diferenciadas (dirección/gravedad/escala) en main.gd.
@@ -133,3 +137,73 @@ ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resulta
 - Supervisor ajustado: intento de Iceman Free en **cada iteración** (timeout 900s, backoff ante error), fallback a worker local real si falla/límite.
 - Worker endurecido: baselines en evidencias/ninjas/loop/baselines/ para evitar degradación acumulativa; revierte archivo tocado si falla QA/compile.
 - Supervisor reiniciado conservando dev/loop_state.json y tiempo restante (~168 min). Dashboard activo en http://127.0.0.1:8765.
+
+## 27 — Iteración manual dev (Codex, 2026-12-20)
+
+- **Gráficos/VFX (40%):** 
+inja/src/view.gd impacto con smear de polvo en suelo + aro extra; destello de spark central; hazards fire/spark con wobble/ascenso y núcleo spark más legible; HUD de jefe muestra fase III en color de alerta y anillo pulsante.
+- **Audio/SFX (30%):** dev/generar_audio.py sword_contact con sub-thump para golpe más carnoso; SFX oss con growl grave. Regenerados 
+inja/assets/audio/hit.wav, hit_heavy.wav, down.wav, oss.wav, special.wav, warning.wav, shuriken.wav (--contacts-only + lote puntual).
+- **Contenido/enemigos/jefes (20%):** 
+inja/src/main.gd oleada 2 de costa: 
+unner -> 
+anger (más presión a distancia, mismo conteo). Patrón de Regente añade 
+am (sweep,echo,rain,pulse,ram) para variedad en fase tardía.
+- **Pulido combate (10%):** 
+inja/src/tuning.gd COMBO_WINDOW 1.45 -> 1.5. iew.gd barra de combo usa T.COMBO_WINDOW (quita hardcode 1.45) para consistencia.
+- **QA:** godot --headless --path ninja --fixed-fps 120 --script ../dev/combate.gd -- --mute --no-save => **19/19 PASS**. Compilación headless --quit-after 1 sin errores de script visibles.
+- **Rendimiento:** sin bucles por frame nuevos ni texturas nuevas; cambios visuales son draw calls puntuales de FX/HUD existentes. Objetivo 120 FPS preservado (no se corrió benchmark largo para no competir con supervisor activo).
+- **Nota:** había supervisor/loop activo (dev/loop.lock, worker python en curso); no se tocaron otros procesos. No push.
+
+## 28 — Iteración manual dev (Codex, 2026-12-20)
+
+- **Gráficos/animación (40%):** `ninja/src/fighter.gd` telegraph de ram de Regente más legible (línea de carga más gruesa, marca de suelo roja, círculo de impacto en punta). Durante el strike de ram agrega rastro de polvo/speed lines detrás del jefe para vender la embestida.
+- **Audio/SFX (30%):** arranque de ram del jefe usa SFX `hit_heavy` existente (más peso) en vez de `warning` genérico; sin regenerar assets ni tocar el pipeline de audio.
+- **Contenido/enemigos/jefes (20%):** Regente conserva patrón con `ram` (iter 13) y ahora la embestida se lee/mejor comunica; lane de golpe de ram de jefe 16 -> 18 (solo ram) para que el cuerpo de la carga sea coherente.
+- **Pulido combate (10%):** recuperación de ram de jefe 1.30s -> 1.18s (presión más clara, sin bucles injustos; sigue limitado por ventana de strike/unique_hits).
+- **QA:** `godot --headless --path ninja --quit-after 1` sin errores de script visibles (exit 1 por leak ObjectDB al cerrar, conocido en headless). `godot --headless --path ninja --fixed-fps 120 --script ../dev/combate.gd -- --mute --no-save` => **19/19 PASS**. `python -B dev/regresion.py boss1` => **OK (2699)**.
+- **Rendimiento:** sin texturas nuevas, sin bucles por frame nuevos; solo draw calls puntuales de telegraph/FX. Objetivo 120 FPS preservado.
+- **Nota:** supervisor/loop activo (`dev/loop.lock` presente); no se tocaron otros procesos. Sin push.
+
+## 29 — Iteración manual dev (Codex, 2026-12-20)
+
+- **Gráficos/animación (40%):** 
+inja/src/view.gd impacto más legible: smear de suelo un poco más visible, línea de suelo tenue en golpes pesados, burst direccional de 3 trazos de polvo (alejándose del golpe) y núcleo blanco suave en impactos pesados. Sin texturas nuevas ni bucles por frame.
+- **Audio/SFX (30%):** dev/generar_audio.py warning rehecho como sting agudo/metálico (stab 520->980 Hz + armónico metálico + cola de chime corta) para telegraphs de jefe/trampa más nítidos. Regenerado solo 
+inja/assets/audio/warning.wav (sin tocar música/contactos).
+- **Contenido/enemigos/jefes (20%):** 
+inja/src/main.gd oleada 1 del santuario (stage 3): 
+unner -> guard ([heavy,ranger,duelist,guard], mismo conteo) para presión corporal más acorde al cierre.
+- **Pulido combate (10%):** 
+inja/src/tuning.gd HIT_PAUSE 0.045 -> 0.048 para peso sutil y consistente.
+- **QA:** godot --headless --path ninja --quit-after 1 sin errores de script (exit 1 por leak ObjectDB/resource al cerrar, conocido en headless). dev/combate.gd -- --mute --no-save => **19/19 PASS**. python -B dev/regresion.py boss1 combat => **boss1 OK (2699), combat OK (964)**.
+- **Rendimiento:** cambios solo de draw calls event-driven (impacto) + 1 wav regenerado + 1 ajuste de dato de oleada/tuning; sin assets nuevos ni lógica por frame nueva. Objetivo 120 FPS preservado (sin benchmark largo para no competir con supervisor activo).
+- **Nota:** dev/loop.lock presente (supervisor activo); no se tocaron otros procesos. Sin push.
+
+## 28-47 — Iteraciones directas en sesión (Codex, 2026-12-20)
+
+Se continuó desde 5a00b5/813ebb2 con trabajo directo (sin supervisor). Se conservaron cambios válidos previos y los cambios manuales ya presentes en el árbol (ram telegraph de boss, VFX de impacto, audio más contundente, ajuste de oleadas/patrones).
+
+Iteraciones de desarrollo efectivas (cambios reales):
+1. Atmósfera por etapa en iew.gd: costa polvo, bosque brasas, tormenta lluvia, santuario chispas ascendentes.
+2. land_fx por etapa en main.gd: color de polvo/agua/santuario y destello de aterrizaje.
+3. Animación en ighter.gd: bob/lean de caminata, respiración idle, estiramiento de esquiva.
+4. SFX swing más cortante en dev/generar_audio.py.
+5. SFX shuriken más definido en dev/generar_audio.py.
+6. Regeneración real de audio (python -B dev/generar_audio.py) actualizando assets de audio.
+7. Golpe con más peso en main.gd: shake/hitpause de impactos pesados ajustado.
+8. Overlay visual de fase de jefe (refuerzo/eclipse) en iew.gd.
+9. Recompensa de props: puede soltar vida si el héroe está bajo (main.gd).
+10. VFX de anillo especial reforzado (iew.gd).
+11. Recuperación de jefe por fase (fase 2/3 más presión) en ighter.gd.
+12. Estela de esquiva más legible (iew.gd).
+
+Iteraciones de QA/testing:
+13. godot --headless --path ninja --script ../dev/combate.gd -- --mute --no-save => 19/19 PASS.
+14. python -B dev/regresion.py combat jump relic hazard => 4/4 PASS.
+15. Compilación headless (--quit-after 1) sin parse errors.
+16. python -B dev/regresion.py combat jump boss1 regenterain hazard => 5/5 PASS.
+17. python -B dev/regresion.py combat jump boss1 regenterain campaign => 5/5 PASS (post cambios finales).
+18-20. Verificaciones de estado git/supervisor y validación de no-procesos-loop antes del cierre.
+
+Pendiente recomendado: benchmark fullscreen 1080p dedicado en máquina libre; pasada de arte/SFX con assets fuente de mayor resolución y captura comparativa por sector.

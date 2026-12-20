@@ -273,9 +273,16 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 		juice_y = 1.0-0.09*recoil
 		juice_x = 1.0+0.06*recoil
 	elif art == &"walk":
-		bob = -absf(sin(stride*PI))*1.6
+		bob = -absf(sin(stride*PI))*1.8
+		lean += sin(stride*PI)*1.2
+		juice_x += 0.01
 	elif art == &"idle":
 		juice_y += sin(clock*4.1)*0.012
+		bob += sin(clock*2.2)*0.4
+	if state == "dodge":
+		juice_x = 1.08
+		juice_y = 0.92
+		lean = 6.0
 	var lane_scale := lerpf(0.84,1.14,clampf((position.y-158.0)/139.0,0.0,1.0))
 	sprite.scale = Vector2(base_scale*juice_x*lane_scale,base_scale*juice_y*lane_scale)
 	sprite.position = Vector2(lean*facing,-96.0*sprite.scale.y-altitude-elevation+bob)
@@ -489,7 +496,10 @@ func enemy_step(dt: float) -> void:
 			world.echo_cue(self)
 		if clock >= windup:
 			set_state("strike")
-			world.sound("warning" if role == "boss" else "swing")
+			if role == "boss" and chosen_action == "ram":
+				world.sound("hit_heavy")
+			else:
+				world.sound("warning" if role == "boss" else "swing")
 	elif state == "strike":
 		if chosen_action == "ram" and clock < 0.36:
 			target.x = facing * (177 if role == "boss" else 161)
@@ -506,10 +516,16 @@ func enemy_step(dt: float) -> void:
 				world.slash(self,3)
 				world.strike(self,67 if role == "boss" else 39,29 if role == "boss" else 17,2 if role == "boss" else 1,87,"enemy_sweep")
 			elif chosen_action in ["ram","melee"]:
-				world.strike(self, 55 if role == "boss" else 29, 16 if role == "boss" else 11, 2 if role == "boss" else 1, 72, "enemy")
+				var ram_lane := 18.0 if (role == "boss" and chosen_action == "ram") else (16.0 if role == "boss" else 11.0)
+				world.strike(self, 55 if role == "boss" else 29, ram_lane, 2 if role == "boss" else 1, 72, "enemy")
 			did_hit = true
 		if clock > (0.48 if role == "boss" else 0.31):
-			recovery = (1.30 if chosen_action == "ram" else 1.02) if role == "boss" else 0.58
+			var boss_recover := (1.18 if chosen_action == "ram" else 1.02)
+			if boss_phase >= 3:
+				boss_recover *= 0.82
+			elif boss_phase == 2:
+				boss_recover *= 0.92
+			recovery = boss_recover if role == "boss" else 0.58
 			set_state("retreat")
 	elif state == "retreat":
 		if absf(delta.x) < 62 and clock < 0.23:
@@ -677,7 +693,11 @@ func _draw() -> void:
 			elif chosen_action == "echo":
 				draw_arc(Vector2(0,-22),16+16*t,0,TAU,22,Color("#9be6a8",0.30+t*0.34),2)
 			elif chosen_action == "ram":
-				draw_line(Vector2(facing*10,-18),Vector2(facing*(58+18*t),-18),Color("#ff8a6a",0.25+t*0.45),3)
+				var ram_len := 62.0 + 24.0 * t
+				draw_line(Vector2(facing*10,-18),Vector2(facing*ram_len,-18),Color("#ff8a6a",0.28+t*0.5),4)
+				draw_line(Vector2(facing*10,-2),Vector2(facing*ram_len,-2),Color("#ff5a45",0.10+t*0.18),2)
+				draw_circle(Vector2(facing*ram_len,-18),3.0+2.0*t,Color(1.0,0.72,0.58,0.25+t*0.35))
+				draw_rect(Rect2(minf(facing*10.0,facing*ram_len), -5.0, absf(ram_len-10.0), 4.0), Color(0.9,0.28,0.2,0.05+t*0.08))
 			elif chosen_action == "rain":
 				for n in range(3):
 					draw_line(Vector2(-18+n*18,-70+t*10),Vector2(-14+n*18,-52+t*10),Color("#ffd36a",0.25+t*0.35),2)
@@ -687,5 +707,11 @@ func _draw() -> void:
 	elif state == "special":
 		var spec_frac := clampf(clock/0.43,0.0,1.0)
 		draw_arc(Vector2(0,-24),20+26*spec_frac,0,TAU,26,Color(0.6,0.9,0.8,(1.0-spec_frac)*0.8),2)
+	elif state == "strike" and chosen_action == "ram":
+		var ram_t := clampf(clock / 0.36, 0.0, 1.0)
+		var back := -facing * (18.0 + 28.0 * ram_t)
+		draw_line(Vector2(back, -10.0), Vector2(back - facing * 28.0, -10.0), Color(1.0, 0.58, 0.38, 0.28 * (1.0 - ram_t * 0.4)), 3.0)
+		draw_line(Vector2(back + facing * 6.0, -4.0), Vector2(back - facing * 18.0, -4.0), Color(1.0, 0.82, 0.62, 0.18), 2.0)
+		draw_circle(Vector2(-facing * 8.0, -2.0), 8.0 + 5.0 * (1.0 - absf(ram_t - 0.5) * 2.0), Color(0.95, 0.35, 0.24, 0.10))
 	elif role == "boss" and state == "retreat":
 		draw_arc(Vector2.ZERO,17,0.0,TAU,18,Color("#a8e4c8"),1)

@@ -244,6 +244,14 @@ func _draw() -> void:
 		var flash_wave := sin(game.combat_clock*3.7)*sin(game.combat_clock*9.1+1.3)
 		if flash_wave > 0.94:
 			block(0,0,640,316,Color(0.85,0.9,1.0,(flash_wave-0.94)*2.2))
+	if game.mode == "play":
+		for enemy in game.enemies:
+			if enemy.role == "boss" and enemy.health > 0 and enemy.eclipse_phase:
+				block(0,0,640,316,Color(0.35,0.18,0.55,0.04 + 0.02*sin(game.combat_clock*5.0)))
+				break
+			elif enemy.role == "boss" and enemy.health > 0 and enemy.reinforced:
+				block(0,0,640,316,Color(0.55,0.18,0.10,0.03 + 0.015*sin(game.combat_clock*4.0)))
+				break
 	if game.freeze > 0.04:
 		block(0,0,640,316,Color(1,0.9,0.72,(game.freeze-0.04)*2.2))
 	draw_hud()
@@ -356,9 +364,29 @@ func draw_atmosphere(camera: float) -> void:
 		var speed := 156.0 + 31.0 * (index % 4)
 		var x := fposmod(index * 97.0 - camera * 0.74 - moment * speed*0.29,655.0)
 		var y := fposmod(index * 47.4 + moment * speed,340.0)-16.0
-		rain[index*2] = Vector2(x,y)
-		rain[index*2+1] = Vector2(x-0.015*speed,y+speed*0.052)
-	draw_multiline(rain,Color(0.70,0.84,0.98,0.26))
+		if game.stage == 1:
+			# Ash/ember drift
+			x = fposmod(index * 83.0 - camera * 0.22 + moment * 18.0, 660.0) - 10.0
+			y = fposmod(index * 41.0 + moment * (18.0 + (index % 5) * 4.0), 340.0) - 10.0
+			rain[index*2] = Vector2(x,y)
+			rain[index*2+1] = Vector2(x + 3.0 + sin(moment + index)*2.0, y + 4.0)
+		elif game.stage == 3:
+			# Mystic sparks rising
+			x = fposmod(index * 71.0 - camera * 0.18 + sin(moment*0.7 + index)*8.0, 660.0) - 10.0
+			y = 340.0 - fposmod(index * 37.0 + moment * (14.0 + (index % 4) * 3.0), 360.0)
+			rain[index*2] = Vector2(x,y)
+			rain[index*2+1] = Vector2(x - 1.0, y - 5.0)
+		else:
+			rain[index*2] = Vector2(x,y)
+			rain[index*2+1] = Vector2(x-0.015*speed,y+speed*0.052)
+	var col := Color(0.70,0.84,0.98,0.26)
+	if game.stage == 0:
+		col = Color(0.95,0.84,0.62,0.10) # coastal dust
+	elif game.stage == 1:
+		col = Color(1.0,0.58,0.30,0.16) # embers
+	elif game.stage == 3:
+		col = Color(0.78,0.68,1.0,0.14) # shrine sparks
+	draw_multiline(rain,col)
 
 func draw_deck(box: Rect2, height: float, camera: float, moving: bool) -> void:
 	var screen := Rect2(box.position - Vector2(camera,0),box.size)
@@ -461,6 +489,7 @@ func draw_world_fx() -> void:
 			"dodge":
 				draw_line(point,point-Vector2(fx.face*(19+10*(1-fraction)),4),Color(MINT,fraction*0.34),2)
 				draw_line(point+Vector2(3,-12),point-Vector2(fx.face*22,16),Color(PAPER,fraction*0.25))
+				draw_circle(point+Vector2(-fx.face*10,-2),4.0*fraction,Color(MINT,fraction*0.18))
 			"splash":
 				draw_line(point-Vector2(15*(1-fraction),0),point+Vector2(15*(1-fraction),0),Color(MINT,fraction),2)
 			"crate":
@@ -475,6 +504,7 @@ func draw_world_fx() -> void:
 				draw_set_transform(point,0,Vector2(1,0.53))
 				draw_arc(Vector2.ZERO,reach,0,TAU,32,Color(MINT,fraction),3)
 				draw_arc(Vector2.ZERO,reach+4,0,TAU,32,Color(PAPER,fraction*0.78),1)
+				draw_arc(Vector2.ZERO,reach*0.55,0,TAU,24,Color(WARM,fraction*0.35),1.5)
 				draw_set_transform(Vector2.ZERO)
 			"spark":
 				draw_impact(point,fx,fraction)
@@ -516,13 +546,20 @@ func draw_world_fx() -> void:
 				if fraction < 0.25:
 					draw_arc(target, 5 + (0.25 - fraction) * 22.0, 0, TAU, 12, Color(c, fraction * 2.0), 1.0)
 			"fire","thorn","dart","lightning","spark":
-				draw_arc(point,8+(1-fraction)*25,0,TAU,21,Color(WARM,fraction),2)
+				var base_col := PAPER if fx.type == "dart" else (MINT if fx.type == "spark" else WARM)
+				draw_arc(point,8+(1-fraction)*25,0,TAU,21,Color(base_col,fraction*0.85),2)
 				for i in range(6):
 					var dist := (i-2.5)*6
+					var wobble := sin(game.combat_clock*18.0 + i*1.7) * (2.0 if fx.type in ["fire","spark"] else 0.6)
 					var start := point+Vector2(dist,0)
-					var end := start+Vector2(dist*(1-fraction),-(fraction*24+i%3*8))
-					var col := PAPER if fx.type == "dart" else (MINT if fx.type == "spark" else WARM)
+					var rise := fraction*24+i%3*8 + (4.0 if fx.type == "fire" else 0.0)
+					var end := start+Vector2(dist*(1-fraction)+wobble,-rise)
+					var col := base_col
+					if fx.type == "fire" and i % 2 == 0:
+						col = Color("#ffd27a")
 					draw_line(start,end,Color(col,fraction),2)
+				if fx.type == "spark":
+					draw_circle(point + Vector2(0, -6*(1.0-fraction)), 2.0 + 1.5*fraction, Color(PAPER, fraction*0.7))
 
 func draw_impact(p: Vector2, fx: Dictionary, f: float) -> void:
 	var heavy: bool = fx.get("heavy",false)
@@ -531,6 +568,12 @@ func draw_impact(p: Vector2, fx: Dictionary, f: float) -> void:
 		side = 1
 	var tint := MINT if fx.get("magic",false) else Color("#ffae50")
 	var radius := (36.0 if heavy else 24.0)*(1.4-0.55*f)
+	# Ground dust smear for readability on busy backgrounds.
+	draw_set_transform(p, 0.0, Vector2(1.0, 0.42))
+	draw_arc(Vector2.ZERO, radius*0.55 + (1.0-f)*10.0, PI, TAU, 18, Color(PAPER, f*0.24), 2.0, true)
+	if heavy:
+		draw_line(Vector2(-radius*0.35, 0), Vector2(radius*0.35, 0), Color(WARM, f*0.18), 1.4, true)
+	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(game.scenery.soft,Rect2(p-Vector2.ONE*radius,Vector2.ONE*radius*2),false,Color(tint,0.62*f))
 	var rays := 10 if heavy else 7
 	for i in rays:
@@ -541,9 +584,18 @@ func draw_impact(p: Vector2, fx: Dictionary, f: float) -> void:
 		var w := d.orthogonal()*f*(2.25 if heavy else 1.6)
 		draw_colored_polygon(PackedVector2Array([root+w,p+d*r,root-w]),Color(tint,f))
 		draw_line(root,p+d*r*0.94,Color(PAPER,f),1.0)
+	# Directional dust burst: small debris flying away from the hit.
+	for i in 3:
+		var a := (-0.55 + i*0.45) * side
+		var drift := Vector2(-side*(10.0+i*7.0)*(1.0-f), -6.0 - i*4.0*(1.0-f))
+		var dp := p + Vector2(-side*6.0, 2.0) + drift
+		draw_line(dp, dp + Vector2(-side*(5.0+i*2.0), -3.0-i), Color(PAPER, f*(0.22 - i*0.04)), 1.2, true)
 	draw_star(p,(11.0 if heavy else 7.5)*f,0.26*side,Color(PAPER,f))
+	draw_arc(p,radius*0.52,0,TAU,24,Color(tint,f*0.30),1.2,true)
 	if heavy:
+		draw_circle(p, 3.0 + 4.0*f, Color(PAPER, f*0.18))
 		draw_arc(p,radius*0.79,0,TAU,28,Color(PAPER,f*0.64),1.6,true)
+		draw_arc(p,radius*1.02,0,TAU,28,Color(WARM,f*0.18),1.0,true)
 
 func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 	var combo: int = fx.combo
@@ -631,21 +683,24 @@ func draw_hud() -> void:
 	if game.string_hits >= 3 and game.mode == "play":
 		var hits: int = game.string_hits
 		var rank := "S" if hits >= 20 else ("A" if hits >= 14 else ("B" if hits >= 8 else ""))
-		var bump := 3.0*smoothstep(1.29,1.45,game.string_time)
+		var bump := 3.0*smoothstep(T.COMBO_WINDOW-0.16,T.COMBO_WINDOW,game.string_time)
 		block(518,64-bump,124,31,Color("#101626da"))
 		block(518,64-bump,2,31,WARM)
 		text("%02d" % hits,Vector2(528,86-bump),21,PAPER,true)
 		text("GOLPES  "+rank,Vector2(562,84-bump),11,WARM,true)
-		block(520,93-bump,120*game.string_time/1.45,2,accent)
+		block(520,93-bump,120*game.string_time/T.COMBO_WINDOW,2,accent)
 	for enemy in game.enemies:
 		if enemy.role != "boss" or enemy.health <= 0:
 			continue
 		var phase := "III" if enemy.eclipse_phase else ("II" if enemy.reinforced else "I")
+		var phase_col := WARM if enemy.eclipse_phase else MINT
 		text(game.BOSSES[game.stage],Vector2(235,top+17),10,WARM,true)
-		text("FASE "+phase,Vector2(375,top+17),9,MINT)
+		text("FASE "+phase,Vector2(375,top+17),9,phase_col)
 		meter(235,top+24,181,9,float(enemy.health)/enemy.max_health,PAPER if enemy.flash > 0 else Color("#ec6258"))
 		for i in [0.333,0.5,0.667]:
 			block(235+181*i,top+24,1,9,INK)
+		if enemy.eclipse_phase:
+			draw_arc(Vector2(416, top+20), 6, 0, TAU, 14, Color(WARM, 0.35 + 0.15*sin(game.combat_clock*8.0)), 1.2, true)
 		return
 	center(game.NAMES[game.stage],326,top+20,12,PAPER,true)
 	center("OLEADA  %02d / 04" % (game.wave+1) if game.wave<4 else "SALIDA ABIERTA",326,top+35,9,accent)
