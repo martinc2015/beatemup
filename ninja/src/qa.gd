@@ -806,6 +806,11 @@ func finish() -> void:
 			over_sixteen += 1
 		if interval > 1000.0 / 30.0:
 			over_thirty_three += 1
+	var worst_count := maxi(1, int(ceil(durations.size() * 0.01)))
+	var worst_sum := 0.0
+	for i in range(durations.size() - worst_count, durations.size()):
+		worst_sum += durations[i]
+	var fps_1pct_low := 1000.0 * worst_count / maxf(0.001, worst_sum)
 	var meta := {"scenario":scenario,"stage":game.stage,"mode":game.mode,"wave":game.wave,
 		"draw_calls_mean":float(draw_total)/maxi(1,draw_samples),"video_bytes_peak":video_peak,
 		"sector_time_s":game.sector_time,"clear_bonus":game.clear_bonus,
@@ -814,7 +819,8 @@ func finish() -> void:
 		"seconds_simulated":test_time,"seconds_real":(Time.get_ticks_usec()-real_start)/1000000.0,
 		"first_play_ms":(first_play-process_start)/1000.0,"health":game.hero.health,"lives":game.bank,
 		"score":game.score,"hero_style":hero_style,"fps_limit":game.fps_limit,"frames":durations.size(),
-		"fps_mean":1000.0*durations.size()/maxf(1.0,sum),"frame_median_ms":percentile(durations,0.5),
+		"fps_mean":1000.0*durations.size()/maxf(1.0,sum),"fps_1pct_low":fps_1pct_low,
+		"frame_median_ms":percentile(durations,0.5),
 		"frame_p95_ms":percentile(durations,0.95),"frame_p99_ms":percentile(durations,0.99),
 		"frame_max_ms":durations[-1] if not durations.is_empty() else 0.0,
 		"frames_over_16_67_ms":over_sixteen,"frames_over_33_33_ms":over_thirty_three,

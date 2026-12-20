@@ -193,13 +193,14 @@ func _draw() -> void:
 		var tints := [Vector3(1.02,0.95,0.88), Vector3(0.86,1.02,0.90), Vector3(0.84,0.90,1.08), Vector3(0.98,0.86,1.06)]
 		mat.set_shader_parameter("tint", tints[clampi(game.stage,0,3)])
 		var pulse := 0.0
-		if game.mode == "play" and game.hero and game.hero.health <= 3:
+		if game.effective_quality > 0 and game.mode == "play" and game.hero and game.hero.health <= 3:
 			pulse = 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
-		for enemy in game.enemies:
-			if enemy.role == "boss" and enemy.health > 0:
-				pulse = maxf(pulse, 0.12 + 0.06 * (enemy.boss_phase - 1))
+		if game.effective_quality > 0:
+			for enemy in game.enemies:
+				if enemy.role == "boss" and enemy.health > 0:
+					pulse = maxf(pulse, 0.12 + 0.06 * (enemy.boss_phase - 1))
 		mat.set_shader_parameter("pulse", pulse)
-		mat.set_shader_parameter("scanline", 0.08 if game.quality == 2 else 0.03)
+		mat.set_shader_parameter("scanline", 0.08 if game.effective_quality == 2 else (0.02 if game.effective_quality == 1 else 0.0))
 	if button_mode != game.mode:
 		button_mode = game.mode
 		menu_focus = -1
@@ -211,7 +212,7 @@ func _draw() -> void:
 		block(0, 360, 640, (portrait_height - portrait_top) / portrait_scale_y - 360.0, Color("#091420"))
 		block(0, 360, 640, 2, Color("#405568"))
 	if grade_rect != null and not background:
-		grade_rect.visible = game.quality == 2
+		grade_rect.visible = game.effective_quality == 2
 	if game.mode == "title":
 		draw_title()
 		return
@@ -230,9 +231,10 @@ func _draw() -> void:
 	draw_world_fx()
 	if game.mobile_mode:
 		draw_set_transform(Vector2.ZERO)
-	draw_texture(VIGNETTE,Vector2.ZERO,Color(1,1,1,0.38))
+	if game.effective_quality > 0:
+		draw_texture(VIGNETTE,Vector2.ZERO,Color(1,1,1,0.32 if game.effective_quality == 1 else 0.38))
 	# grano de textura retirado: lo provee el shader de grado (iteracion 99)
-	if game.mode == "play" and game.hero.health <= 3 and game.hero.health > 0:
+	if game.mode == "play" and game.hero.health <= 3 and game.hero.health > 0 and game.effective_quality > 0:
 		var low_pulse := 0.10+0.08*sin(game.combat_clock*6.0)
 		block(0,44,640,3,Color(1.0,0.25,0.2,low_pulse))
 		block(0,313,640,3,Color(1.0,0.25,0.2,low_pulse))
@@ -244,7 +246,7 @@ func _draw() -> void:
 		var flash_wave := sin(game.combat_clock*3.7)*sin(game.combat_clock*9.1+1.3)
 		if flash_wave > 0.94:
 			block(0,0,640,316,Color(0.85,0.9,1.0,(flash_wave-0.94)*2.2))
-	if game.mode == "play":
+	if game.mode == "play" and game.effective_quality > 0:
 		for enemy in game.enemies:
 			if enemy.role == "boss" and enemy.health > 0 and enemy.eclipse_phase:
 				block(0,0,640,316,Color(0.35,0.18,0.55,0.04 + 0.02*sin(game.combat_clock*5.0)))
@@ -258,8 +260,11 @@ func _draw() -> void:
 	if game.mode == "play":
 		draw_prompts()
 		if game.rate_banner > 0:
-			block(526,34,97,21,Color("#13263ae8"))
-			center("LÍMITE %s" % ("∞" if game.fps_limit == 0 else str(game.fps_limit)),574,48,10,MINT)
+			block(520,34,110,21,Color("#13263ae8"))
+			center("LIMITE %d FPS" % game.fps_limit,575,48,10,MINT)
+		if game.auto_notice > 0 and game.quality == 3:
+			block(430,58,200,20,Color("#13263ae0"))
+			center("AUTO: %s" % ["BAJO","MEDIO","ALTO"][game.effective_quality],530,71,9,WARM)
 	if game.fade > 0.01:
 		var iris := smoothstep(0.0,1.0,game.fade)
 		block(0,0,640,360,Color(0.03,0.04,0.09,iris*0.65))
@@ -311,7 +316,7 @@ func button(box: Rect2, title: String, action: Callable, primary: bool=false) ->
 func draw_scene() -> void:
 	var camera: float = game.render_origin.x
 	draw_set_transform(Vector2(0,-game.render_origin.y))
-	if game.stage == 2:
+	if game.effective_quality > 0:
 		draw_atmosphere(camera)
 	for spec in game.Routes.PLATFORMS[game.stage]:
 		draw_deck(game.Routes.deck(spec,game.route_clock),float(spec[4]),camera,bool(spec[5]))
@@ -357,7 +362,10 @@ func draw_pickup(kit: Dictionary, camera: float) -> void:
 
 func draw_atmosphere(camera: float) -> void:
 	var moment: float = game.combat_clock
-	var streaks: int = [38, 76, 125][game.quality]
+	var q: int = game.effective_quality
+	if q <= 0:
+		return
+	var streaks: int = [0, 44, 90][q]
 	if rain.size() != streaks*2:
 		rain.resize(streaks*2)
 	for index in range(streaks):
@@ -446,8 +454,9 @@ func draw_world_fx() -> void:
 		var charge := clampf(1.0-mark.left/mark.duration,0.03,1)
 		draw_set_transform(point,0,Vector2(1,1.0/1.45))
 		draw_circle(Vector2.ZERO,mark.radius,Color(0.95,0.31,0.22,0.14+charge*0.27))
-		draw_arc(Vector2.ZERO,mark.radius,0,TAU,26,col,2)
-		draw_arc(Vector2.ZERO,mark.radius-4,-PI/2,TAU*charge-PI/2,24,PAPER,2)
+		var segs := 14 if game.effective_quality == 0 else 26
+		draw_arc(Vector2.ZERO,mark.radius,0,TAU,segs,col,2)
+		draw_arc(Vector2.ZERO,mark.radius-4,-PI/2,TAU*charge-PI/2,maxi(10,segs-2),PAPER,2)
 		draw_set_transform(Vector2.ZERO)
 		block(point.x-1,point.y-4,2,8,PAPER)
 		block(point.x-4,point.y-1,8,2,PAPER)
@@ -868,17 +877,19 @@ func draw_sectors() -> void:
 func draw_options() -> void:
 	draw_texture_rect(COVER, Rect2(0,0,640,360), false, Color("#4f5364"))
 	block(0,0,640,360,Color("#101c28a8"))
-	block(24,65,420,259,Color("#101c28ec"))
-	outline(24,65,420,259,Color("#78929d"))
+	block(24,65,430,272,Color("#101c28ec"))
+	outline(24,65,430,272,Color("#78929d"))
 	text("OPCIONES", Vector2(28,48), 28, PAPER, true)
 	button(Rect2(525,22,87,27), "Volver", game.close_submenu)
-	var rates := "Sin límite" if game.fps_limit == 0 else "%d FPS" % game.fps_limit
-	option_row(1, "Resolución de ventana", game.res_label(), game.cycle_resolution)
-	option_row(2, "Límite de cuadros", rates, game.toggle_rate)
-	option_row(3, "Calidad gráfica", ["Baja","Media","Alta"][game.quality], game.cycle_quality)
+	var rates := "%d FPS" % game.fps_limit
+	var qname: String = game.quality_name()
+	option_row(1, "Resolucion de ventana", game.res_label(), game.cycle_resolution)
+	option_row(2, "Limite de FPS", rates, game.toggle_rate)
+	option_row(3, "Perfil grafico", qname, game.cycle_quality)
 	option_row(4, "Volumen", "%+d dB" % int(game.mix_volume_db), game.cycle_volume)
 	option_row(5, "Modo de pantalla", "Pantalla completa" if game.fullscreen else "Ventana", game.toggle_window)
 	option_row(6, "Audio", "Silenciado" if game.muted or game.mute_lock else "Activo", game.toggle_sound)
+	text("Auto ajusta calidad segun FPS reales. 60/120 FPS seleccionables.", Vector2(40,314), 9, MINT)
 	text("Esc Volver", Vector2(28,344), 10, SOFT)
 
 func option_row(number: int, label: String, value: String, action: Callable) -> void:

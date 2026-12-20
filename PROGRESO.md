@@ -257,3 +257,64 @@ Sin supervisores/procesos autónomos. Capturas comparativas: evidencias/ninjas/b
 ### Pendientes
 - Benchmark fullscreen 1080p/120 dedicado en GPU objetivo (no ejecutado para no interferir).
 - Pasada adicional de sprites/frames fuente (requiere arte fuente mayor) y revisión auditiva humana en hardware real.
+
+## 30 — Optimización de rendimiento/compatibilidad (Codex, 2026-12-20, desde d32b648)
+
+Sin contenido/efectos nuevos. Sin supervisores. Objetivo: 120 FPS estables en equipos capaces y 60 FPS fluidos en modestos; web y Windows.
+
+### Iteraciones efectivas de optimización (20)
+1. QA: métrica ps_1pct_low real (promedio del peor 1%) en 
+inja/src/qa.gd.
+2. Perfiles gráficos Bajo/Medio/Alto/Auto (main.gd, quality 0-3 + effective_quality).
+3. Límite FPS seleccionable 60/120 (toggle claro; compatibilidad con config previa).
+4. Persistencia de config compatible (quality 0-3, fps 60/120).
+5. Auto-calidad adaptativa por frametime real (histéresis, subida/bajada gradual).
+6. effective_quality desacoplado para aplicar render real.
+7. Shader de grado activo solo en Alto (apagado en Bajo/Medio para ahorrar GPU).
+8. Grain/scanline/vignette del shader escalados por perfil.
+9. Atmósfera (polvo/brasas/lluvia/chispas) apagada en Bajo, reducida en Medio (44), Alta (90) (iew.gd).
+10. Atmósfera gateada por calidad efectiva.
+11. Motes ambientales escalados (apagados en Bajo, cantidad reducida en Medio).
+12. Presupuesto/cantidad de partículas escalado por perfil (Bajo 50%, Medio 75%, límite 3/6/10).
+13. Viñeta de textura apagada en Bajo, reducida en Medio.
+14. Overlays de HP bajo/fase de jefe apagados en Bajo.
+15. Pulso de shader calculado solo en calidad > 0.
+16. Segmentos de arcos de peligro reducidos en Bajo.
+17. UI de opciones: Perfil gráfico + Límite FPS + texto de auto.
+18. Aviso HUD cuando Auto cambia perfil.
+19. Validación funcional post-cambios (regresión completa).
+20. Medición comparativa antes/después (Windows nativo + web harness).
+
+### Velocidad independiente de FPS
+- Confirmado: física fija 120 Hz (project.godot physics_ticks_per_second=120), gameplay en _physics_process(dt), interpolación visual por physics_interpolation_fraction.
+
+### Comparación real (antes -> después)
+
+**Windows (Godot 4.7.2, ventana, benchmark --nocapture --benchmark, 8s, 3 escenarios)**
+| Escenario/Res | FPS prom | 1% low | med ms | p95 | p99 | max | >16.67ms | Mem MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| crowd 960x540 antes | 120.09 | 113.42 | 8.33 | 8.54 | 8.67 | 9.08 | 0 | 82.2 |
+| boss 960x540 antes | 120.08 | 113.65 | 8.33 | 8.56 | 8.67 | 9.01 | 0 | 82.2 |
+| hazard 960x540 antes | 120.08 | 112.88 | 8.33 | 8.53 | 8.73 | 9.04 | 0 | 82.3 |
+| crowd 960x540 después | 120.08 | 114.19 | 8.33 | 8.52 | 8.68 | 8.89 | 0 | 82.2 |
+| boss 960x540 después | 120.08 | 113.33 | 8.33 | 8.54 | 8.73 | 8.93 | 0 | 82.3 |
+| hazard 960x540 después | 120.09 | 113.63 | 8.33 | 8.51 | 8.68 | 9.30 | 0 | 82.3 |
+| crowd 1280x720 después | 120.08 | 112.80 | 8.33 | 8.58 | 8.75 | 8.97 | 0 | 84.9 |
+| boss 1280x720 después | 120.10 | 112.59 | 8.34 | 8.61 | 8.79 | 9.04 | 0 | 84.9 |
+| hazard 1280x720 después | 120.09 | 113.50 | 8.33 | 8.57 | 8.77 | 8.87 | 0 | 84.9 |
+
+**Web (mismo harness Playwright/Chromium headless, renderer software, misma máquina; comparativo antes/después, no equivalente a GPU real de navegador)**
+| Medición | FPS prom | 1% low | p95 ms | p99 ms | Mem JS |
+|---|---:|---:|---:|---:|---:|
+| Web antes (docs d32b648) | 43.11 | 29.94 | 33.40 | 33.40 | 64 MB |
+| Web después (export optimizado) | 49.64 | 29.91 | 33.40 | 33.40 | 64 MB |
+
+Nota: en este harness headless el techo lo limita el render software/RAF; la mejora real esperada en navegadores con GPU viene de Auto/Bajo/Medio (shader apagado, menos partículas/atmósfera/draw calls). No se garantiza rendimiento en hardware no probado.
+
+### Pruebas funcionales
+- godot --headless --path ninja --quit-after 1 => compila OK.
+- python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK.
+
+### Pendientes
+- Validar en navegador real con GPU integrada/dedicada y en Windows de gama baja (medir 1% low y frame pacing).
+- Medir fullscreen 1080p dedicado en máquina libre.

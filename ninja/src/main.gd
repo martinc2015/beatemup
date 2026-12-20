@@ -51,7 +51,14 @@ var shake := 0.0
 var hazard_clock := 0.0
 var fps_limit := 120
 var hero_style := 0
-var quality := 2
+var quality := 3 # 0=bajo,1=medio,2=alto,3=auto
+var effective_quality := 2
+var perf_timer := 0.0
+var perf_samples := 0
+var perf_accum_ms := 0.0
+var perf_slow := 0.0
+var perf_good := 0.0
+var auto_notice := 0.0
 var res_index := 0
 var mix_volume_db := 0.0
 var submenu_return := "title"
@@ -368,7 +375,7 @@ func toggle_window() -> void:
 	sound("menu")
 
 func toggle_rate() -> void:
-	fps_limit = 120 if fps_limit == 60 else (0 if fps_limit == 120 else 60)
+	fps_limit = 60 if fps_limit == 120 else 120
 	Engine.max_fps = fps_limit
 	rate_banner = 1.8
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if fps_limit == 60 else DisplayServer.VSYNC_DISABLED)
@@ -397,14 +404,43 @@ func close_submenu() -> void:
 	sound("menu")
 
 func cycle_quality() -> void:
-	quality = (quality+2)%3
+	quality = (quality + 1) % 4
 	apply_quality()
 	save_settings()
 	sound("menu")
 
+func quality_name() -> String:
+	match quality:
+		0: return "Bajo"
+		1: return "Medio"
+		2: return "Alto"
+		_: return "Auto (%s)" % ["Bajo","Medio","Alto"][effective_quality]
+
 func apply_quality() -> void:
-	ambient_motes.visible = quality > 0 and world.visible
-	scenery.set_detail(quality)
+	effective_quality = resolve_quality()
+	ambient_motes.visible = effective_quality > 0 and world.visible
+	if ambient_motes.visible:
+		ambient_motes.amount = 10 if effective_quality == 1 else 18
+	scenery.set_detail(effective_quality)
+	if view and view.grade_rect and view.grade_rect.material is ShaderMaterial:
+		var mat := view.grade_rect.material as ShaderMaterial
+		mat.set_shader_parameter("grain_amount", 0.0 if effective_quality == 0 else (0.02 if effective_quality == 1 else 0.03))
+		mat.set_shader_parameter("vignette_strength", 0.7 if effective_quality < 2 else 0.9)
+
+func resolve_quality() -> int:
+	if quality >= 0 and quality <= 2:
+		return quality
+	# Auto: start conservative on web/mobile, higher on desktop.
+	var base := 1 if (mobile_mode or OS.has_feature("web")) else 2
+	# Drop if sustained slow frames.
+	if perf_slow >= 1.5:
+		base -= 1
+	if perf_slow >= 3.5 or perf_accum_ms > 20.0:
+		base = 0
+	# Raise slowly if stable.
+	if base < 2 and perf_good > 4.0 and perf_slow < 0.2:
+		base += 1
+	return clampi(base, 0, 2)
 
 func cycle_resolution() -> void:
 	res_index = (res_index+1) % WINDOW_SIZES.size()
@@ -431,8 +467,8 @@ func load_settings() -> void:
 	if config.load(SETTINGS_FILE) != OK:
 		return
 	var stored_fps = config.get_value("display", "fps", 120)
-	fps_limit = stored_fps if stored_fps in [0, 60, 120] else 120
-	quality = clampi(config.get_value("display", "quality", 2), 0, 2)
+	fps_limit = stored_fps if stored_fps in [60, 120] else 120
+	quality = clampi(config.get_value("display", "quality", 3), 0, 3)
 	res_index = clampi(config.get_value("display", "resolution", 0), 0, WINDOW_SIZES.size() - 1)
 	fullscreen = config.get_value("display", "fullscreen", fullscreen) == true
 	mix_volume_db = clampf(config.get_value("preferences", "volume_db", 0.0), -12.0, 6.0)
@@ -518,7 +554,27 @@ func prepare_stage(index: int) -> void:
 
 func _process(dt: float) -> void:
 	rate_banner = maxf(0,rate_banner-dt)
+	auto_notice = maxf(0.0, auto_notice - dt)
 	fade = maxf(0.0,fade-dt*1.6)
+	# Auto quality: sample real frame time, adapt slowly.
+	if quality == 3 and dt > 0.0:
+		perf_timer += dt
+		perf_samples += 1
+		perf_accum_ms = lerpf(perf_accum_ms, dt * 1000.0, 0.08)
+		var target_ms := (1000.0 / 55.0) if fps_limit != 60 else (1000.0 / 55.0)
+		if dt * 1000.0 > target_ms:
+			perf_slow = minf(perf_slow + dt, 6.0)
+			perf_good = 0.0
+		else:
+			perf_good = minf(perf_good + dt, 8.0)
+			perf_slow = maxf(0.0, perf_slow - dt * 0.5)
+		if perf_timer >= 1.5:
+			var before := effective_quality
+			effective_quality = resolve_quality()
+			if effective_quality != before:
+				apply_quality()
+				auto_notice = 2.0
+			perf_timer = 0.0
 	var paused := mode == "pause" or (mode in ["options","controls"] and submenu_return == "pause")
 	if not paused:
 		combat_clock += dt
@@ -528,7 +584,7 @@ func _process(dt: float) -> void:
 		world.visible = in_world
 		actors.visible = in_world
 		$Efectos.visible = in_world
-		ambient_motes.visible = in_world and quality > 0
+		ambient_motes.visible = in_world and effective_quality > 0
 		last_mode = mode
 	var tick := Engine.get_physics_frames()
 	var refresh := changed or tick != last_tick
@@ -1220,8 +1276,13 @@ func land_fx(point: Vector2) -> void:
 
 func particles(point: Vector2, color: Color, count: int) -> void:
 	effect_budget += 1
-	if effect_budget > 10 and count < 16:
+	var budget_limit := 10 if effective_quality >= 2 else (6 if effective_quality == 1 else 3)
+	if effect_budget > budget_limit and count < 16:
 		return
+	if effective_quality == 0:
+		count = maxi(2, count / 2)
+	elif effective_quality == 1:
+		count = maxi(3, int(count * 0.75))
 	var emitter: CPUParticles2D
 	for ready_emitter in emitters:
 		if not ready_emitter.get_meta("busy",false):
