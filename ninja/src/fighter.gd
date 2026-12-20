@@ -665,6 +665,8 @@ func receive(damage: int, knock: Vector2, airborne: bool = false) -> bool:
 	return true
 
 func _draw() -> void:
+	if world and absf(position.x - world.camera_x) > 430.0:
+		return
 	var contact := 1.0 - minf(altitude * 0.009, 0.57)
 	var width := (31.0 if role == "boss" else (23.0 if role == "heavy" else 19.0)) * contact
 	draw_texture_rect(world.scenery.soft,Rect2(-width*1.5,-5-elevation,width*3,12),false,Color(0.04,0.035,0.09,0.66*contact))

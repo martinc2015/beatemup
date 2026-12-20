@@ -318,3 +318,43 @@ Nota: en este harness headless el techo lo limita el render software/RAF; la mej
 ### Pendientes
 - Validar en navegador real con GPU integrada/dedicada y en Windows de gama baja (medir 1% low y frame pacing).
 - Medir fullscreen 1080p dedicado en máquina libre.
+
+## 31 — Segunda pasada de optimización (Codex, 2026-12-20, desde a437105)
+
+Continuación directa (sin supervisores). Enfoque: CPU/GPU/render/web, sin contenido nuevo.
+
+### Iteraciones efectivas adicionales
+1. Física adaptable por perfil: 60 Hz cuando FPS límite=60 o Auto/Bajo/web (mitad de ticks CPU) en main.gd (sync_physics_rate), con guard para QA.
+2. Engine.max_physics_steps_per_frame acotado para evitar espiral de muerte.
+3. Throttle de redraw en menús/pausa (20-30fps) para ahorrar CPU/GPU/web.
+4. Culling simple en ighter._draw() (no dibujar fuera de cámara).
+5. Auto-calidad más agresiva en web (baja antes ante frametime alto).
+6. Gate de atmosféricos y overlays ya ligado a effective_quality (confirmado) + física sincronizada al cambiar perfil.
+7. Culling offscreen para peligros/proyectiles en iew._draw_world_fx().
+8. Omitir detalle de daño de props en Bajo.
+9. Verificación de independencia FPS (física fija, dt en gameplay) y regresión funcional.
+10. Medición comparativa larga (10s, crowd/boss/hazard) y web harness antes/después.
+
+### Comparación (Windows, Godot 4.7.2, ventana 960x540, 10s, --nocapture --benchmark)
+| Escenario | FPS prom | 1% low | med ms | p95 | p99 | max | >16.67ms | Mem MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| crowd antes (base) | 120.09 | 113.42 | 8.33 | 8.54 | 8.67 | 9.08 | 0 | 82.2 |
+| boss antes (base) | 120.08 | 113.65 | 8.33 | 8.56 | 8.67 | 9.01 | 0 | 82.2 |
+| hazard antes (base) | 120.08 | 112.88 | 8.33 | 8.53 | 8.73 | 9.04 | 0 | 82.3 |
+| crowd después r2 | 120.06 | 113.73 | 8.34 | 8.54 | 8.70 | 8.98 | 0 | 82.2 |
+| boss después r2 | 120.06 | 114.23 | 8.33 | 8.57 | 8.70 | 8.88 | 0 | 82.3 |
+| hazard después r2 | 120.06 | 113.89 | 8.33 | 8.52 | 8.65 | 9.12 | 0 | 82.5 |
+
+### Comparación web (mismo harness Playwright/Chromium headless software, misma máquina)
+| Medición | FPS prom | 1% low | p95 ms | p99 ms | Mem JS |
+|---|---:|---:|---:|---:|---:|
+| Antes (d32b648) | 43.11 | 29.94 | 33.40 | 33.40 | 64 MB |
+| Después ronda 1 (a437105 web) | 49.64 | 29.91 | 33.40 | 33.40 | 64 MB |
+| Después ronda 2 (esta) | 53.23 | 29.88 | 33.30 | 33.40 | 64 MB |
+
+Nota: harness headless software no representa GPU real de navegador; la comparación es controlada. Ganancia real esperada en web/GPU integrada: menos ticks físicos (60Hz en web/auto-low), menos redraws en pausa/menú, culling y menor carga por perfil.
+
+### Pruebas
+- godot --headless --path ninja --quit-after 1 => OK.
+- godot --headless --path ninja --script ../dev/combate.gd -- --mute --no-save => 19/19.
+- python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK.

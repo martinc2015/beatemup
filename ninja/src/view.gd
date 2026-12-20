@@ -442,7 +442,7 @@ func draw_prop(prop: Dictionary, camera: float) -> void:
 	draw_circle(Vector2.ZERO, 1.0, Color(0.07, 0.07, 0.13, 0.45), true, -1.0, true)
 	draw_set_transform(Vector2(0,-game.render_origin.y))
 	draw_texture_rect(art, Rect2(base - Vector2(width / 2.0, height), Vector2(width, height)), false, PROP_TONES[game.stage])
-	if prop.damage == 1:
+	if prop.damage == 1 and game.effective_quality > 0:
 		var cut := base - Vector2(width * 0.35, height * 0.45)
 		draw_polyline(PackedVector2Array([cut, cut + Vector2(13, 7), cut + Vector2(27, 1)]), Color("#f0c8a0"), 1.2, true)
 
@@ -450,6 +450,8 @@ func draw_world_fx() -> void:
 	var origin: Vector2 = game.render_origin
 	for mark in game.dangers:
 		var point: Vector2 = mark.p-origin
+		if point.x < -120 or point.x > 760:
+			continue
 		var col := Color(1,0.41,0.27,0.74)
 		var charge := clampf(1.0-mark.left/mark.duration,0.03,1)
 		draw_set_transform(point,0,Vector2(1,1.0/1.45))
@@ -468,6 +470,8 @@ func draw_world_fx() -> void:
 			draw_line(Vector2(point.x-20,crate_y-24),Vector2(point.x-11,crate_y-8),Color("#90c8ec80"),2)
 	for shot in game.projectiles:
 		var p: Vector2 = shot.p-origin
+		if p.x < -80 or p.x > 720:
+			continue
 		block(p.x-4,p.y+1,9,3,Color(0.1,0.16,0.2,0.45))
 		var tip: Vector2 = p-Vector2(0,24+shot.get("height",0.0))
 		var tail := Vector2(signf(shot.v.x),0)

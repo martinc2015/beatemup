@@ -98,6 +98,7 @@ var scenery: Node2D
 var panorama: Node2D
 var ambient_motes: CPUParticles2D
 var last_tick := -1
+var _redraw_accum := 0.0
 var boss_move: Dictionary = {}
 var effect_budget := 0
 var previous_camera := 0.0
@@ -379,8 +380,24 @@ func toggle_rate() -> void:
 	Engine.max_fps = fps_limit
 	rate_banner = 1.8
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if fps_limit == 60 else DisplayServer.VSYNC_DISABLED)
+	sync_physics_rate()
 	save_settings()
 	sound("menu")
+
+func sync_physics_rate() -> void:
+	# 60fps mode or auto-low on modest/web => 60Hz physics to cut CPU in half.
+	if qa_session:
+		return
+	var want := 120
+	if fps_limit == 60:
+		want = 60
+	elif quality == 3 and effective_quality <= 0:
+		want = 60
+	elif OS.has_feature("web") and effective_quality <= 1:
+		want = 60
+	if Engine.physics_ticks_per_second != want:
+		Engine.physics_ticks_per_second = want
+		Engine.max_physics_steps_per_frame = 8
 
 func open_sectors() -> void:
 	if mode == "title":
@@ -426,6 +443,7 @@ func apply_quality() -> void:
 		var mat := view.grade_rect.material as ShaderMaterial
 		mat.set_shader_parameter("grain_amount", 0.0 if effective_quality == 0 else (0.02 if effective_quality == 1 else 0.03))
 		mat.set_shader_parameter("vignette_strength", 0.7 if effective_quality < 2 else 0.9)
+	sync_physics_rate()
 
 func resolve_quality() -> int:
 	if quality >= 0 and quality <= 2:
@@ -433,12 +451,16 @@ func resolve_quality() -> int:
 	# Auto: start conservative on web/mobile, higher on desktop.
 	var base := 1 if (mobile_mode or OS.has_feature("web")) else 2
 	# Drop if sustained slow frames.
-	if perf_slow >= 1.5:
+	var target_ms := 16.7 if fps_limit != 60 else 16.7
+	if perf_slow >= 1.0 or perf_accum_ms > target_ms * 1.25:
 		base -= 1
-	if perf_slow >= 3.5 or perf_accum_ms > 20.0:
+	if perf_slow >= 2.5 or perf_accum_ms > target_ms * 1.8:
 		base = 0
+	# On web, prefer stable 60 over visual extras.
+	if OS.has_feature("web") and perf_accum_ms > 18.0:
+		base = mini(base, 1)
 	# Raise slowly if stable.
-	if base < 2 and perf_good > 4.0 and perf_slow < 0.2:
+	if base < 2 and perf_good > 5.0 and perf_slow < 0.2 and perf_accum_ms < target_ms * 0.85:
 		base += 1
 	return clampi(base, 0, 2)
 
@@ -589,7 +611,17 @@ func _process(dt: float) -> void:
 	var tick := Engine.get_physics_frames()
 	var refresh := changed or tick != last_tick
 	last_tick = tick
-	if refresh or mode != "play":
+	var need_redraw := refresh or mode != "play"
+	if need_redraw and mode != "play" and not changed:
+		# Throttle static/menu redraws to save CPU/GPU, especially on web.
+		_redraw_accum = _redraw_accum + dt
+		if _redraw_accum < (0.05 if mode == "pause" else 0.033):
+			need_redraw = false
+		else:
+			_redraw_accum = 0.0
+	else:
+		_redraw_accum = 0.0
+	if need_redraw:
 		view.queue_redraw()
 	if not in_world:
 		return
