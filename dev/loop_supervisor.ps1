@@ -1,6 +1,6 @@
 ﻿param(
-  [int]$DurationMinutes = 180,
-  [int]$SleepSeconds = 25,
+  [int]$DurationMinutes = 175,
+  [int]$SleepSeconds = 20,
   [string]$Model = 'opencode/iceman-free'
 )
 $ErrorActionPreference = 'Continue'
@@ -29,28 +29,47 @@ Add-Content $log "[$(Get-Date -Format o)] supervisor start pid=$PID until=$end m
 while ((Get-Date) -lt $end) {
   if (Test-Path $stop) { Add-Content $log "[$(Get-Date -Format o)] stop requested"; break }
   $iter++
-  # Real dev iteration (local worker) - always runs, no external provider needed
-  try {
-    $out = & python -B (Join-Path $dev 'loop_worker.py') 2>&1 | Out-String
-    Add-Content $log "[$(Get-Date -Format o)] worker#$iter $out"
-  } catch {
-    Add-Content $log "[$(Get-Date -Format o)] worker#$iter error $_"
-  }
-  # Every 10th iteration, optionally invoke OpenCode agent for a higher-level pass (best effort, timeout, respects limits)
-  if (($iter % 10) -eq 0 -and (Get-Command opencode -ErrorAction SilentlyContinue)) {
-    if (Test-Path $stop) { break }
+
+  $icemanOk = $false
+  # Every iteration: attempt Iceman Free for an intelligent dev+QA pass (respects limits via timeout/backoff)
+  if (Get-Command opencode -ErrorAction SilentlyContinue) {
     try {
-      $prompt = "Continua el desarrollo de tortugas/beatemup. Lee dev/loop_state.json y PROGRESO.md. Haz UNA mejora real (grafica/audio/contenido/combate segun prioridad), ejecuta QA, actualiza PROGRESO.md y dev/loop_state.json. No toques otros procesos. No hagas push."
-      $p = Start-Process -FilePath "opencode" -ArgumentList @("run","--model",$Model,$prompt) -WorkingDirectory $root -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $root "evidencias\ninjas\loop\oc_out.txt") -RedirectStandardError (Join-Path $root "evidencias\ninjas\loop\oc_err.txt")
-      $waited = $p.WaitForExit(180000)
-      if (-not $waited) { try { $p.Kill() } catch {}; Add-Content $log "[$(Get-Date -Format o)] opencode#$iter timeout" }
-      else { Add-Content $log "[$(Get-Date -Format o)] opencode#$iter exit=$($p.ExitCode)" }
+      $prompt = "Lee PROGRESO.md y dev/loop_state.json en $root. Hace UNA iteracion real de desarrollo (no solo testing) en Sombra del Eclipse: 40% grafica/sprites/escenarios/animaciones, 30% musica/SFX, 20% contenido/enemigos/jefes, 10% pulido combate. Cambio concreto, conserva baselines, valida con QA, manten 120 FPS, no toques otros procesos, actualiza dev/loop_state.json y PROGRESO.md, no push."
+      $out = Join-Path $root "evidencias\ninjas\loop\oc_out.txt"
+      $err = Join-Path $root "evidencias\ninjas\loop\oc_err.txt"
+      $ocExe = (Get-Command opencode.cmd -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
+      if (-not $ocExe) { $ocExe = (Get-Command opencode -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source) }
+      $p = Start-Process -FilePath "cmd.exe" -ArgumentList @("/c","`"$ocExe`"","run","--model",$Model,$prompt) -WorkingDirectory $root -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+      $waited = $p.WaitForExit(900000)
+      if (-not $waited) {
+        try { $p.Kill() } catch {}
+        Add-Content $log "[$(Get-Date -Format o)] opencode#$iter timeout"
+      } else {
+        $exit = $p.ExitCode
+        $tail = ""
+        if (Test-Path $err) { $tail = (Get-Content $err -Tail 5 | Out-String) }
+        Add-Content $log "[$(Get-Date -Format o)] opencode#$iter exit=$exit $tail"
+        if ($exit -eq 0) { $icemanOk = $true } else { Start-Sleep -Seconds 15 }
+      }
     } catch {
       Add-Content $log "[$(Get-Date -Format o)] opencode#$iter error $_"
+      Start-Sleep -Seconds 15
     }
   }
+
+  # Fallback local worker when Iceman unavailable/limited/fails - still real dev+QA
+  if (-not $icemanOk) {
+    try {
+      $out = & python -B (Join-Path $dev 'loop_worker.py') 2>&1 | Out-String
+      Add-Content $log "[$(Get-Date -Format o)] worker#$iter $out"
+    } catch {
+      Add-Content $log "[$(Get-Date -Format o)] worker#$iter error $_"
+    }
+  }
+
   Start-Sleep -Seconds $SleepSeconds
 }
+
 # Final checks + build + publish when time window ends
 try {
   Add-Content $log "[$(Get-Date -Format o)] final checks"

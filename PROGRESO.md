@@ -128,3 +128,8 @@ ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resulta
 - Creados: dev/loop_worker.py (iteraciones reales: retoque procedural de assets gráficos, regeneración audio, ajustes de contenido/combate + QA Godot + contador/checkpoint en dev/loop_state.json), dev/dashboard_server.py (dashboard local http://127.0.0.1:8765), dev/loop_supervisor.ps1 (ventana 3h, lock, reanudación, evita solapamiento, intenta pase OpenCode cada 10 iteraciones con timeout), INICIAR_LOOP.cmd, DETENER_LOOP.cmd.
 - Prueba real: supervisor iniciado (PID registrado en log) y dashboard activo; iteraciones reales registradas (estado en dev/loop_state.json, log en evidencias/ninjas/loop/supervisor.log).
 - Seguridad: lock dev/loop.lock, parada por dev/STOP_LOOP, sin matar otros procesos, sin fullscreen benchmark, sin tocar ChessOpus.
+
+## 27 — Ajuste supervisor (Codex, 2026-12-20)
+- Supervisor ajustado: intento de Iceman Free en **cada iteración** (timeout 900s, backoff ante error), fallback a worker local real si falla/límite.
+- Worker endurecido: baselines en evidencias/ninjas/loop/baselines/ para evitar degradación acumulativa; revierte archivo tocado si falla QA/compile.
+- Supervisor reiniciado conservando dev/loop_state.json y tiempo restante (~168 min). Dashboard activo en http://127.0.0.1:8765.
