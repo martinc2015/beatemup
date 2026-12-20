@@ -503,13 +503,14 @@ func draw_world_fx() -> void:
 				draw_circle(drop, 1.6, Color(1, 1, 1, (0.12 + 0.22 * fraction) * base_a))
 				if fraction < 0.25:
 					draw_arc(target, 5 + (0.25 - fraction) * 22.0, 0, TAU, 12, Color(c, fraction * 2.0), 1.0)
-			"fire","thorn","dart","lightning":
+			"fire","thorn","dart","lightning","spark":
 				draw_arc(point,8+(1-fraction)*25,0,TAU,21,Color(WARM,fraction),2)
 				for i in range(6):
 					var dist := (i-2.5)*6
 					var start := point+Vector2(dist,0)
 					var end := start+Vector2(dist*(1-fraction),-(fraction*24+i%3*8))
-					draw_line(start,end,Color(PAPER if fx.type == "dart" else WARM,fraction),2)
+					var col := PAPER if fx.type == "dart" else (MINT if fx.type == "spark" else WARM)
+					draw_line(start,end,Color(col,fraction),2)
 
 func draw_impact(p: Vector2, fx: Dictionary, f: float) -> void:
 	var heavy: bool = fx.get("heavy",false)

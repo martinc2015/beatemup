@@ -75,6 +75,10 @@ var outline_sprite: Sprite2D
 var has_painted_art := false
 var outline_key: StringName = &""
 var outline_frame := -1
+var juggle := 0
+var guard_timer := 0.0
+var boss_phase := 1
+var rage := false
 
 static var sheets: Dictionary = {}
 
@@ -171,11 +175,16 @@ func sim(dt: float) -> void:
 		if altitude <= 0:
 			altitude = 0
 			lift = 0
+			juggle = 0
 			world.land_fx(position)
 			if state == "jump":
 				set_state("idle")
 			elif state == "dive":
 				set_state("land")
+			elif state == "hurt" and health > 0 and role != "hero":
+				# Air hit lands into a short knockdown for readability.
+				set_state("down")
+				clock = 0.0
 	collision_mask = 4 if altitude+elevation > 23 else 6
 	velocity += push
 	push = push.move_toward(Vector2.ZERO, 340 * dt)
@@ -455,9 +464,15 @@ func enemy_step(dt: float) -> void:
 	var delta: Vector2 = hero.position - position
 	var target := Vector2.ZERO
 	if state == "down":
-		if clock > 0.45 and altitude <= 0:
-			world.defeated(self)
-			queue_free()
+		if health <= 0:
+			if clock > 0.45 and altitude <= 0:
+				world.defeated(self)
+				queue_free()
+		else:
+			if clock > T.KNOCKDOWN_TIME and altitude <= 0:
+				invulnerable = maxf(invulnerable, 0.18)
+				juggle = 0
+				set_state("approach")
 	elif state == "hurt":
 		if clock > (0.14 if role == "boss" else 0.22):
 			set_state("approach")
@@ -512,7 +527,8 @@ func enemy_step(dt: float) -> void:
 			facing = signf(delta.x)
 		var ranged := role == "ranger"
 		var reach := 120.0 if ranged else (68.0 if role == "runner" else (62.0 if role == "boss" else 27.0))
-		var speed := approach_speed * (1.32 if role in ["runner","duelist"] else (0.89 if role == "boss" else (0.82 if role == "heavy" else 1.0)))
+		var phase_boost := 1.0 + 0.10 * (boss_phase - 1) if role == "boss" else 1.0
+		var speed := approach_speed * (1.32 if role in ["runner","duelist"] else (0.89 * phase_boost if role == "boss" else (0.82 if role == "heavy" else 1.0)))
 		var lane := 12.0 if ranged else 13.0
 		if role == "duelist" and absf(delta.x) > 44.0:
 			var flank := signf(232.0-position.y) if position.y < 171 or position.y > 278 else retreat
@@ -523,6 +539,9 @@ func enemy_step(dt: float) -> void:
 			target.x = signf(delta.x) * speed
 		elif ranged and absf(delta.x) < 46:
 			target.x = -facing * speed * 1.05
+		# Heavy holds ground; duelist circles; runner commits.
+		if role == "heavy" and absf(delta.x) < reach + 10 and absf(delta.y) < lane + 6:
+			target.x *= 0.35
 		if role == "guard":
 			target.x = signf(delta.x) * clampf((absf(delta.x) - reach + 4.0) * 10.0, 0.0, speed)
 			target.y = signf(delta.y) * clampf((absf(delta.y) - lane + 4.0) * 9.0, 0.0, speed * 0.72)
@@ -536,12 +555,17 @@ func enemy_step(dt: float) -> void:
 					chosen_action = "echo" if phase%2 == 0 else "rain"
 				elif reinforced and phase % 4 == 3:
 					chosen_action = "rain" if world.stage >= 2 else "sweep"
+				# Phase 3: occasional double-pressure by shortening recovery after.
+				if boss_phase >= 3 and phase % 5 == 0:
+					chosen_action = "ram"
 				phase += 1
 			elif role == "runner":
 				chosen_action = "ram"
 			elif role == "duelist" and phase%2 == 1:
 				chosen_action = "sweep"
-			if role == "duelist":
+			elif role == "heavy" and phase % 3 == 2:
+				chosen_action = "sweep"
+			if role in ["duelist","heavy"]:
 				phase += 1
 			set_state("tell")
 			if role == "boss":
@@ -566,32 +590,47 @@ func enemy_step(dt: float) -> void:
 func receive(damage: int, knock: Vector2, airborne: bool = false) -> bool:
 	if health <= 0 or entry > 0 or (role == "hero" and (invulnerable > 0 or (altitude > 14 and not airborne))):
 		return false
+	if role != "hero" and altitude > 10 and juggle >= T.JUGGLE_LIMIT:
+		return false
 	var guarded := role == "heavy" and state in ["approach","tell","idle"]
 	var parry := role == "duelist" and state == "tell" and clock > 0.10
 	if (guarded or parry) and damage == 1 and armor_delay == 0 and knock.x*facing < 0:
 		armor_delay = 1.35 if parry else 1.2
 		world.particles(position-Vector2(0,24),Color("#b2d6dc"),8)
 		world.sound("guard")
+		# Parry counter-window: duelist retaliates quickly.
+		if parry:
+			recovery = 0.08
 		return false
 	health = maxi(0, health-damage)
 	queue_time = 0
 	display_health = 1.1 if health > 0 and role not in ["hero","boss"] else 0.0
 	if role == "boss" and not reinforced and health > 0 and health*2 <= max_health:
 		reinforced = true
+		boss_phase = 2
 		world.particles(position-Vector2(0,32),Color("#ff9b6e"),22)
 		world.sound("warning")
+		world.shake = maxf(world.shake, 3.0)
 	if role == "boss" and world.stage == 3 and not eclipse_phase and health > 0 and health*3 <= max_health:
 		eclipse_phase = true
+		boss_phase = 3
 		world.particles(position-Vector2(0,32),Color("#bf8de4"),24)
 		world.sound("boss")
+		world.shake = maxf(world.shake, 4.0)
 	push = knock
 	flash = 0.105
 	if role == "hero":
 		invulnerable = T.HERO_INVULN
+		juggle = 0
+	else:
+		juggle = juggle + 1 if altitude > 8 or airborne else 0
 	if health <= 0:
 		set_state("down")
 	elif role != "boss" or state not in ["tell","strike"]:
 		set_state("hurt")
+		if airborne and role != "hero":
+			lift = maxf(lift, 95.0)
+			altitude = maxf(altitude, 6.0)
 	else:
 		push *= 0.30
 	refresh_sprite()

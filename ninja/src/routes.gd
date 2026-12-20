@@ -26,10 +26,10 @@ const SECRETS = [Vector2(1130,187),Vector2(1214,180),Vector2(1087,190),Vector2(1
 const SALT_RELIC := Vector2(1765,190)
 const SALT_RUNNER_ENTRANCE := Vector2(874, 246)
 const TRAPS = [
-	[[918,256,"dart"],[1720,181,"fire"]],
-	[[1016,221,"dart"],[1611,196,"thorn"],[1812,270,"thorn"]],
-	[[875,234,"spark"],[1260,282,"spark"],[1732,226,"dart"]],
-	[[986,240,"fire"],[1675,196,"thorn"],[2018,260,"fire"]],
+	[[918,256,"dart"],[1720,181,"fire"],[1360,224,"spark"]],
+	[[1016,221,"dart"],[1611,196,"thorn"],[1812,270,"thorn"],[1320,246,"fire"]],
+	[[875,234,"spark"],[1260,282,"spark"],[1732,226,"dart"],[2060,196,"thorn"]],
+	[[986,240,"fire"],[1675,196,"thorn"],[2018,260,"fire"],[1320,228,"spark"]],
 ]
 
 

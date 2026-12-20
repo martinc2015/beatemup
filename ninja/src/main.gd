@@ -1050,12 +1050,13 @@ func test_star(previous: Vector2, shot: Dictionary) -> bool:
 
 func record_hit(target, kind: String, damage := 1) -> void:
 	stats.hits += 1
-	string_time = 1.45
+	string_time = T.COMBO_WINDOW
 	string_hits += 1
+	stats["combo"] = maxi(int(stats.get("combo", 0)), string_hits)
 	focus = minf(100,focus+(10 if kind == "finisher" else (2 if kind == "special" else 6)))
 	if stats.has(kind):
 		stats[kind] += 1
-	score += 25
+	score += 25 + mini(string_hits, 20)
 	var heavy: bool = kind in ["finisher","special","dive"] or target.health <= 0
 	var pause_time := 0.066 if heavy else (0.025 if kind == "shuriken" else T.HIT_PAUSE)
 	freeze = maxf(freeze,pause_time*(0.85 if target.role == "boss" else 1.0))
@@ -1067,6 +1068,13 @@ func record_hit(target, kind: String, damage := 1) -> void:
 		"face":signf(target.push.x),"magic":kind == "special"})
 	if damage > 1:
 		visuals.append({"p":point-Vector2(0,17),"life":0.48,"max":0.48,"type":"damage","label":str(damage)})
+	# Combo milestone feedback (readable, non-spammy).
+	if string_hits in [5, 10, 15, 20] and role_is_hero_attack(kind):
+		visuals.append({"p":hero.position-Vector2(0,72+hero.elevation),"life":0.55,"max":0.55,"type":"heal","label":"COMBO x%d" % string_hits})
+		sound("pickup")
+
+func role_is_hero_attack(kind: String) -> bool:
+	return kind in ["combo","finisher","special","dive","shuriken"]
 
 func hurt_hero(damage: int, direction: Vector2) -> bool:
 	if not hero.receive(damage,direction,false):
@@ -1290,7 +1298,13 @@ func next_stage() -> void:
 		clear_input()
 		save_record()
 		return
+	var carry_health: int = hero.health
+	var carry_focus: float = focus
+	var carry_stars: int = stars
 	prepare_stage(stage+1)
+	hero.health = mini(hero.max_health, maxi(carry_health, 4))
+	focus = maxf(focus, carry_focus * 0.5)
+	stars = maxi(stars, carry_stars)
 	mode = "play"
 
 func save_record() -> void:

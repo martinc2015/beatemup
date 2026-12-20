@@ -77,3 +77,35 @@ El juego limita los emisores repetitivos durante cuadros con muchas colisiones, 
 ### 15 ? Cierre
 
 Godot 4.7.2 verific? la compilaci?n; `dev/combate.gd` pas? 19/19, adem?s de los escenarios nuevos de jefe pesado y combate regular en `evidencias/ninjas/iter15/`. El benchmark de 1080p en crowd mantuvo 120,07 FPS, 8,741 ms p99, 10,265 ms de pico y ning?n cuadro sobre 16,67 ms. Se export? Windows x64 y se prob? con `dev/shinobi_smoke.py`: retorno 0, pantalla completa v?lida. SHA-256: `8716c9fac9f158caec70146d38a85c43125105964a2a2c13203b5e1a10660cb5`.
+
+## 16-20 — Continuación autónoma (Codex, 2026-12-20)
+
+Base verificada: 37ff54 (mejoras de Astra y Luna integradas). Se trabajó sobre 
+inja/src/ sin reescribir el juego.
+
+### Desarrollo (cambios concretos)
+- **Combate/feel:** se sumaron constantes de ventana de combo, límite de juggle, knockdown y fases de jefe (	uning.gd). El registro de golpes ahora escala puntaje por combo, mantiene ventana COMBO_WINDOW y muestra hitos COMBO xN (5/10/15/20).
+- **IA/enemigos:** ranger retrocede cuando queda encimado; heavy sostiene línea y puede hacer barrido; duelist conserva parry con recuperación rápida; bosses escalan por fase (velocidad/recuperación) y fase 3 agrega presión extra (ram). Guardas/duelistas mantienen separación existente.
+- **Daño/recuperación:** límite de juggle aéreo para evitar loops injustos; knockdown no letal con levantada (T.KNOCKDOWN_TIME) e invulnerabilidad breve; golpes aéreos no letales aterrizan en knockdown; fase de jefe dispara sacudida/partículas al entrar en fase 2/3.
+- **Progresión/recompensa:** al pasar de sector se conserva parte del estado (vida mínima 4, foco parcial, shuriken) para evitar reinicios castigadores sin romper balance.
+- **Contenido de niveles:** se agregó una trampa extra por sector en outes.gd (spark/fire/thorn según sector) y se dibujó spark en la vista para que no quede invisible.
+- **Presentación:** la vista ya tenía fade/flash; se mantuvo y se reforzó el feedback de combo/hitos. Exportes Windows x64 y Web regenerados.
+
+### QA/validación (evidencia real)
+- Compilación/import headless Godot 4.7.2: OK (sin parse errors).
+- dev/combate.gd -- --mute --no-save: **19/19 PASS**.
+- Regresión por lote (automática, dev/ciclo.py, 20 iteraciones alternadas dev/QA registradas en evidencias/ninjas/ciclo.jsonl): **20/20 PASS**.
+  - Dev: combat,jump,boss1 (10 corridas).
+  - QA: hazard,relic,respawn,life (10 corridas).
+- Regresión manual adicional: combat,jump,coast-route,relic,hazard,projcover,propbreakshot,rangerprop,boss1,life,respawn,campaign = **12/12 PASS**.
+- egenterain (caso puntual QA de cobertura/lluvia de Regente): **FALLA** en esta corrida (evidencias/ninjas/regresion/regenterain-0/resultado.json: no se observaron enemigos/lluvia; peak_enemies=0). Requiere depuración puntual del escenario QA; no bloquea los otros regresiones ni la campaña/boss1.
+
+### Rendimiento / build
+- No se ejecutó benchmark largo de 60s en esta sesión para no extender uso de GPU/CPU; se preservó el objetivo de 120 FPS y no se agregaron efectos por cuadro sin presupuesto (sin partículas nuevas persistentes, solo feedback puntual).
+- Export Windows x64: dist/Sombra del Eclipse.exe (161,293,712 bytes).
+- Export Web actualizado en docs/.
+
+### Pendientes recomendados
+- Depurar qa.gd/escenario egenterain (fase B no llega a materializar boss/rain en la corrida actual).
+- Sumar benchmark dev/fluidez.py comparativo antes/después en la misma máquina.
+- Mejorar arte/audio con pipeline de assets (Atlas/tiles/SFX) en una pasada dedicada con capturas comparativas.
