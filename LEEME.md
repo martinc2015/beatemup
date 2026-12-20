@@ -4,7 +4,7 @@ Juego arcade de combate lateral para Windows x64. Elegí un estilo de combate y 
 
 ## Jugar
 
-Abrí [JugarSombra.cmd](JugarSombra.cmd) o [Sombra del Eclipse.exe](dist/Sombra%20del%20Eclipse.exe). El ejecutable se puede copiar a otra carpeta. De forma predeterminada, el juego arranca en una ventana con calidad gráfica alta, música y efectos. Pulsá M para silenciar o volver a activar el sonido.
+Abrí [JugarSombra.cmd](JugarSombra.cmd) o [Sombra del Eclipse.exe](dist/Sombra%20del%20Eclipse.exe). El ejecutable se puede copiar a otra carpeta. De forma predeterminada, el juego arranca en una ventana con calidad gráfica automática, música y efectos. Pulsá M para silenciar o volver a activar el sonido.
 
 | Acción | Tecla |
 |---|---|
@@ -20,7 +20,7 @@ Abrí [JugarSombra.cmd](JugarSombra.cmd) o [Sombra del Eclipse.exe](dist/Sombra%
 | Iniciar, reanudar o continuar | Espacio, Enter o Intro del teclado numérico |
 | Pausar o reanudar | Espacio, Esc o P |
 | Reiniciar desde pausa o resultados | R |
-| Cambiar el límite de FPS entre 60, 120 y sin límite | F10 |
+| Cambiar el límite de FPS entre 60 y 120 | F10 |
 | Alternar pantalla completa y ventana | F11 |
 | Silenciar o habilitar audio | M |
 

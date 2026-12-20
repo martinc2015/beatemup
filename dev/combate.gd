@@ -65,8 +65,65 @@ func run() -> void:
 	check(game.crosses_box(Vector2(0,12),Vector2(40,12),box),"Proyectil rápido")
 	check(not game.crosses_box(Vector2(0,16),Vector2(40,16),box),"Disparo por carril libre")
 	check(game.lane_detour(Vector2(1039,151),Vector2(1039,221),8.5).x < 0,"Rodeo por el extremo cercano")
+	# A late arrival can enter the active blade, once, even at 60 Hz.
+	h.combo = 0
+	h.set_state("attack")
+	h.facing = 1.0
+	h.clock = h.contact_time()
+	target.entry = 0.0
+	target.health = 3
+	target.altitude = 0
+	target.position = h.position+Vector2(70,0)
+	h.hero_step(dt)
+	target.position = h.position+Vector2(25,0)
+	h.clock += 1.0/60
+	h.hero_step(dt)
+	h.clock += 1.0/60
+	h.hero_step(dt)
+	check(target.health == 2,"Contacto tardío único")
+	h.combo = 2
+	h.set_state("attack")
+	h.clock = 0.26
+	h.hero_action("jump")
+	check(h.queued_action == "jump" and h.queue_time > 0,"Salto en recuperación")
+	h.set_state("idle")
+	h.sim(dt)
+	check(h.state == "jump" and h.sprite.frame == 0,"Despegue desde la cola")
+	h.altitude = 0
+	h.lift = 0
+	h.dodge_timer = 0
+	h.hero_action("dodge")
+	h.clock = 0.12
+	h.refresh_sprite()
+	check(h.sprite.animation == &"dodge" and h.sprite.frame == 1,"Deslizamiento bajo")
+	var focus_before: float = game.focus
+	game.hurt_hero(1,Vector2.RIGHT)
+	game.hurt_hero(1,Vector2.RIGHT)
+	check(game.stats.evaded == 1 and game.focus == minf(100,focus_before+14),"Una recompensa por esquiva")
+	game.stats.combo = 0
+	game.string_hits = 0
+	game.record_hit(target,"combo")
+	game.record_hit(target,"combo")
+	game.string_hits = 0
+	game.record_hit(target,"combo")
+	check(game.stats.combo == 2,"Máximo real tras romper una cadena")
+	game.spawn("ranger",1)
+	var ranger = game.enemies.back()
+	ranger.entry = 0.0
+	ranger.set_state("approach")
+	ranger.position = Vector2(game.camera_x+617,220)
+	h.position = Vector2(game.camera_x+598,275)
+	ranger.enemy_step(dt)
+	check(ranger.state == "flank","Arquero elige una salida lateral")
+	ranger.position.x -= 10
+	ranger.enemy_step(dt)
+	check(ranger.state == "flank" and ranger.velocity.x < 0,"El arquero sostiene la salida al cruzar el umbral")
+	game.pause()
+	game.begin()
+	check(not game.air.stream_paused and game.air.playing,"Reinicio sin silencio ambiental")
+	check(game.camera_lift == 0 and game.kick == Vector2.ZERO,"Reinicio sin arrastre de cámara")
 	game.set_process(false)
-	for player in [game.music,game.air]+game.voice+game.impact_voices:
+	for player in [game.music,game.tail,game.air]+game.voice+game.impact_voices:
 		player.stop()
 	for i in 18:
 		OS.delay_msec(12)

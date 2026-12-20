@@ -587,3 +587,29 @@ Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocar
 - Windows reexportado: dist/Sombra del Eclipse.exe (147 MB, incluye música por contexto). Web reexportada: docs/index.pck 37.8 MB (incluye ogg de stage/boss/menu/win/over; excluye music1.mp3 21.6 MB).
 - Regresión completa 13/13 OK + combate 19/19 OK antes de exportar.
 - Nota: tamaño web sube vs 33.4 MB porque ahora se empaquetan las pistas ogg reales usadas; el trade vale la pena por identidad musical por sector/jefe.
+
+## 40 · Retoma de f7774c3
+Sin supervisor. QA con telemetría por oleada. Crowd inicial 90 s a 1080p, 120,02 FPS, low 110,36, incluye victoria. En desarrollo 56–60, carrera, salto y aterrizaje, esquiva baja, cola de recuperación y contacto sostenido con deduplicación. Atlas ren_motion de seis poses generado a partir de Ren. Pendientes de importación y validación.
+
+61–65: poses de anticipación y caída, bandas animadas, mandalas por jefe, avisos de barrido y tiro triple, presión escalonada y escape del arquero. 66–70: marcos por entorno, suelo limpio recuperado de 2ec705b, haces y sellos, cámara amortiguada, aterrizajes a ras del suelo. La campaña base marcó 52/56/46 ms al cargar sectores. Primer pase jugable llegó a victoria con un error de triangulación al extinguirse una estrella. Se corrigió el radio mínimo. Contacto 19/19 antes de ampliar las pruebas.
+
+71–75: HUD de daño diferido y rangos, selección de estilo y sectores, transición de entrada y pausa con datos, fundido musical y atenuación en golpes fuertes, seis efectos originales de evasión, racha y sector (generar_audio.py --accents-only). 76–80: carga escalonada de música y atlas, anticipo de escenarios y miniaturas independientes, calidad efectiva y cadencia web, remate con arco según alcance y conteo de cadena corregido, recuperación del arranque móvil de b9131ba^ y delta versionado. Pendientes de validación final, exportación y publicación.
+
+### Campaña real en ventana 1920 × 1080, Vulkan Forward+, RX 6600
+Una campaña por versión, bot Sombra, Auto alto, límite 120, VSync desactivado, sin captura, velocidad 1. Se agregó el mismo registro de intervalos al código de partida base, sin modificar su simulación. Los recorridos varían por combate.
+
+| Versión | s | FPS | 1 % low | Low en oleadas | p99 ms | Máx. ms | >16,67 ms | Video MB | Estática MB | Dibujos/frame |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| f7774c3 | 202,91 | 119,95 | 104,52 | 109,15 | 8,622 | 55,548 | 8 | 213,3 | 84,2 | 119 |
+| 80 | 198,42 | 120,01 | 113,05 | 113,22 | 8,659 | 14,460 | 0 | 216,9 | 92,1 | 165 |
+
+Las tres pausas mayores de 33 ms correspondían al primer cuadro de sector. Pico en la versión final al entrar al bosque. El follaje agrupado redujo las llamadas de 200 a 165 respecto al pase intermedio. Queda margen en p99, memoria y llamadas frente al original. Para repetir, usar `python -B dev/fluidez.py camp80 --windowed --runs 1 --seconds 360 --scenario campaign --rates 120`. Las carpetas locales `evidencias/ninjas/rev80/{preCampaign,postCampaign,final120}` contienen los resultados.
+
+El arquero del santuario oscilaba durante la salida lateral, reparado con una maniobra que mantiene el rumbo. Las dos campañas a paso fijo llegaron a victoria y revancha. El doble toque fallaba durante el guardado de PNG, ahora se separan ambas tareas y se verificaron 217 ms en cada dirección. Audio interno a 48 kHz, pico −6,41 dBFS, RMS −26,96 dBFS y 0 muestras recortadas en 10,11 s.
+
+### Entrega · 80/80 de desarrollo
+- 60 Hz en la misma RX 6600, 150 s y 9000 fotogramas en ventana 1080p. Media 60,003, low 57,67, low en oleadas 58,05, p99 17,063 ms y máximo 22,985 ms. Fin por tiempo en el sector 4, sin victoria en ese intervalo. El umbral de 12,5 ms del listado de picos está pensado para 120 FPS.
+- QA a paso fijo con `python -B dev/regresion.py --rate 60` y `--rate 120`, con y sin `--heavy`. 52/52, incluidas victorias y revanchas. Combate 29/29. Capturas y audio con shinobi_lab. Informe local `evidencias/ninjas/rev80/Informe.html`.
+- Export Windows 148 520 152 bytes, prueba shinobi_smoke con mensajes dirigidos a la ventana, opciones, pausa, controles, pantalla completa y salida 0. SHA-256 de dist verificado `8f462cd147cb1710cfa5097c736a0a43dac6e3da091a7754344cd37a7d4a9f67`. El EXE permanece local según el flujo del repositorio.
+- Web PCK 39 251 656 bytes. Ajuste exclusivo móvil posterior a la base, controles translúcidos al cruzar Ren y panel vertical centrado, delta de 57 726 bytes. Corregido aviso tardío al desaparecer la pantalla de carga. Edge local vía dev/web_smoke.py en escritorio y emulación vertical/horizontal, sin errores de consola. RAF del navegador 119,73 Hz en 12 s, sin equivalencia directa con los FPS renderizados.
+- Pendiente probar en un teléfono físico, un equipo modesto y evaluar la sensación de juego manualmente con sonido. Se usaron pruebas automatizadas y capturas, sin supervisores.

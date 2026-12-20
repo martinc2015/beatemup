@@ -43,6 +43,8 @@ var last_tap_ms := -1000
 var axis := 0
 var pickup_visible := false
 var technique_ready := false
+var behind_stick := false
+var behind_buttons := false
 
 static func mobile_device() -> bool:
 	if OS.has_feature("android") or OS.has_feature("ios"):
@@ -118,6 +120,14 @@ func _process(_delta: float) -> void:
 		shown_mode = game.mode
 		reset_touch()
 		refresh_layout()
+	# Keep the hit regions stable while the hero crosses a touch overlay.
+	var x: float = game.hero.position.x-game.render_origin.x if playing else 320.0
+	var overlap_left := not is_portrait and x < 156
+	var overlap_right := not is_portrait and x > 448
+	if overlap_left != behind_stick or overlap_right != behind_buttons:
+		behind_stick = overlap_left
+		behind_buttons = overlap_right
+		queue_redraw()
 	var new_pickup: bool = playing and can_pick_up()
 	var new_technique: bool = playing and game.focus >= game.T.FOCUS_COST
 	if new_pickup != pickup_visible or new_technique != technique_ready:
@@ -279,26 +289,28 @@ func _draw() -> void:
 		draw_line(Vector2(320, start + 25), Vector2(320, start + 218), Color("#294459"), 2.0)
 	var playing: bool = game.mode == "play"
 	var control_alpha := 1.0 if playing or portrait_dock_top >= 0.0 else 0.49
+	var stick_alpha := control_alpha * (0.36 if behind_stick else 1.0)
+	var button_alpha := control_alpha * (0.53 if behind_buttons else 1.0)
 	var rim := Color(RIM, 0.63 * control_alpha)
-	draw_circle(stick,pad_radius,Color(BASE,0.62 * control_alpha),true,-1,true)
+	draw_circle(stick,pad_radius,Color(BASE,0.62 * stick_alpha),true,-1,true)
 	draw_arc(stick,pad_radius,0,TAU,48,rim,2.5,true)
 	draw_arc(stick,pad_radius * 0.65,0,TAU,36,Color(RIM,0.25 * control_alpha),1.25,true)
 	for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		var a: Vector2 = stick + v * (pad_radius - 10.0)
 		draw_polyline(PackedVector2Array([a-v*7.0-v.orthogonal()*6.0,a,a-v*7.0+v.orthogonal()*6.0]),rim,2.0,true)
 	var nub := stick + thumb * pad_radius * 0.60
-	draw_circle(nub,pad_radius*0.34,Color(RIM,(0.83 if stick_id >= 0 else 0.39) * control_alpha),true,-1,true)
+	draw_circle(nub,pad_radius*0.34,Color(RIM,(0.83 if stick_id >= 0 else 0.39) * stick_alpha),true,-1,true)
 	draw_arc(nub,pad_radius*0.34,0,TAU,24,rim,2.25,true)
 	for action in face_centers:
 		var center: Vector2 = face_centers[action]
 		var face: Array = FACES[action]
 		var accent: Color = face[1]
 		var down := held.values().has(action)
-		draw_circle(center,face_radius,Color(accent,0.86) if down else Color(BASE,0.68 * control_alpha),true,-1,true)
+		draw_circle(center,face_radius,Color(accent,0.86) if down else Color(BASE,0.68 * button_alpha),true,-1,true)
 		draw_arc(center,face_radius,0,TAU,40,Color(accent,0.92 * control_alpha),2.75,true)
 		badge_text(str(face[0]),center,31 if is_portrait else 26,BASE if down else Color(accent, control_alpha))
 	if playing:
-		badge(technique_box,"TÉCNICA",Color("#f7cb83") if technique_ready else Color("#c6ccb8"),"special",16)
+		badge(technique_box,"TÉCNICA",Color("#f7cb83") if technique_ready else Color("#c6ccb8"),"special",16,0.55 if behind_stick and not technique_ready else 1.0)
 	if pickup_visible:
 		badge(pickup_box,"RECOGER",Color("#a0e6cb"),"pickup",16)
 	var system_size := 22 if portrait_dock_top >= 0.0 else 15

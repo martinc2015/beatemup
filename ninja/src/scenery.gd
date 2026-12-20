@@ -182,6 +182,30 @@ func paint_light() -> void:
 				var w := rng.randf_range(3,21)
 				light_layer.draw_rect(Rect2(x+rng.randf_range(-16,17)-w/2,y,w,0.7),Color(warm,rng.randf_range(0.04,0.16)))
 		x += rng.randf_range(279,449)
+	# Sun through the canopy, reflected on stone. Bake gradients with the stage.
+	if sector in [0,1]:
+		for i in range(10):
+			var origin := Vector2(124+i*296,-12)
+			var ink := Color(warm,0.085 if sector == 1 else 0.055)
+			for j in 3:
+				var ray := origin+Vector2(j*22+rng.randf_range(-7,7),0)
+				var foot := ray+Vector2(-112,260)
+				var w := rng.randf_range(6,22)
+				light_layer.draw_polygon(PackedVector2Array([ray,ray+Vector2(w,0),foot+Vector2(w*1.6,0),foot]),PackedColorArray([ink,ink,Color(warm,0),Color(warm,0)]))
+			if sector == 1:
+				for j in 8:
+					var leaf := origin+Vector2(rng.randf_range(-180,22),rng.randf_range(182,305))
+					light_layer.draw_texture_rect(soft,Rect2(leaf,Vector2(72,20)),false,Color(warm,0.15))
+	elif sector == 3:
+		for gate in preload("res://src/routes.gd").GATES[3]:
+			var at := Vector2(gate+70,235)
+			light_layer.draw_set_transform(at,0,Vector2(1,0.42))
+			for r in [78,84,93]:
+				light_layer.draw_arc(Vector2.ZERO,r,0,TAU,64,Color(warm,0.33),1.6,true)
+			for j in 16:
+				var axis := Vector2.from_angle(j*TAU/16)
+				light_layer.draw_line(axis*54,axis*78,Color(warm,0.32),2,true)
+			light_layer.draw_set_transform(Vector2.ZERO)
 	# Low fog bands.
 	for i in range(8):
 		var fx := i * 420.0

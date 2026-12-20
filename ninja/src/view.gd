@@ -15,6 +15,7 @@ const SECTOR_ART_PATHS := [
 	["res://assets/scenery/storm_panorama.webp", "res://assets/scenery/storm_floor.webp", "res://assets/scenery/storm_preview.webp", 940.0],
 	["res://assets/scenery/sanctuary_panorama.webp", "res://assets/scenery/sanctuary_floor.webp", "res://assets/scenery/sanctuary_preview.webp", 880.0],
 ]
+static var _previews: Dictionary = {}
 static var _sector_art_cache: Dictionary = {}
 const CONTROL_ROWS := [
 	["Moverse y cambiar de carril", "Flechas o WASD"],
@@ -79,12 +80,14 @@ var _shown_score := -1
 var _score_pulse := 0.0
 var _shown_hp := -1
 var _hurt_flash := 0.0
+var trailing_hp := 10.0
+var damage_hold := 0.0
 
 static func sector_art(index: int) -> Array:
 	var key := clampi(index, 0, SECTOR_ART_PATHS.size() - 1)
 	if not _sector_art_cache.has(key):
 		var paths: Array = SECTOR_ART_PATHS[key]
-		_sector_art_cache[key] = [load(paths[0]), load(paths[1]), load(paths[2]), paths[3]]
+		_sector_art_cache[key] = [load(paths[0]), load(paths[1]), null, paths[3]]
 	return _sector_art_cache[key]
 
 func _ready() -> void:
@@ -102,7 +105,6 @@ func _ready() -> void:
 		else:
 			set_process(false)
 	else:
-		set_process(false)
 		grade_rect = ColorRect.new()
 		grade_rect.position = Vector2.ZERO
 		grade_rect.size = Vector2(640,360)
@@ -115,6 +117,14 @@ func _ready() -> void:
 		add_child(grade_rect)
 
 func _process(delta: float) -> void:
+	if not background and game.mode == "play":
+		_score_pulse = maxf(0.0,_score_pulse-delta*6)
+		_hurt_flash = maxf(0.0,_hurt_flash-delta*8)
+		damage_hold = maxf(0,damage_hold-delta)
+		if game.hero.health > trailing_hp or game.stage_intro > 0.7:
+			trailing_hp = game.hero.health
+		elif damage_hold <= 0.0:
+			trailing_hp = move_toward(trailing_hp,game.hero.health,delta*5)
 	# Mobile only: zoom on the arena, never the menus, HUD, touch controls or collision space.
 	if mobile_world_camera == null or not is_instance_valid(game.hero):
 		return
@@ -132,7 +142,7 @@ func _process(delta: float) -> void:
 	# Use the spare vertical height; keep the entire horizontal arena and a dedicated touch area.
 	var height := clampf(room.y - 298.0, 360.0, 420.0) if dock else 360.0
 	var stretch_y := height / 360.0
-	var top := floorf(maxf(0.0, room.y - height - 289.0) * 0.32) if dock else 0.0
+	var top := floorf(maxf(0.0, room.y - height - 289.0) * 0.5) if dock else 0.0
 	if portrait_dock != dock or portrait_top != top or portrait_height != room.y or portrait_scale_y != stretch_y:
 		portrait_dock = dock
 		portrait_top = top
@@ -280,8 +290,8 @@ func _draw() -> void:
 	if game.mode == "play" and game.hero:
 		if _shown_hp >= 0 and game.hero.health < _shown_hp:
 			_hurt_flash = 1.0
+			damage_hold = 0.32
 		_shown_hp = game.hero.health
-		_hurt_flash = maxf(0.0, _hurt_flash - 0.14)
 		if _hurt_flash > 0.02 and game.effective_quality > 0:
 			var hf: float = _hurt_flash
 			block(0,0,640,7,Color(1.0,0.28,0.24,0.35*hf))
@@ -292,12 +302,15 @@ func _draw() -> void:
 		var p: float = clampf(game.stage_intro/0.9, 0.0, 1.0)
 		var edge := smoothstep(0.0, 0.55, p)
 		var band := 26.0 * edge
-		block(0,36,640,band,Color(0.02,0.03,0.06,0.82))
+		block(0,0,640,band,Color(0.02,0.03,0.06,0.82))
 		block(0,316-band,640,band,Color(0.02,0.03,0.06,0.82))
-		block(0,36+band,640,1,Color(MINT,0.35*edge))
+		block(0,band,640,1,Color(MINT,0.35*edge))
 		block(0,316-band-1,640,1,Color(MINT,0.35*edge))
 		if p > 0.25:
 			var fade_a: float = smoothstep(0.25,0.55,p) * smoothstep(0.0,0.5,p)
+			var span := 165*fade_a
+			draw_texture_rect(game.scenery.soft, Rect2(70,80,500,144),false,Color(INK,fade_a))
+			block(320-span,181,span*2,1,Color(WARM,fade_a))
 			center("SECTOR %02d" % (game.stage+1), 320, 148, 10, Color(MINT, fade_a), true)
 			center(game.NAMES[game.stage], 320, 170, 22, Color(PAPER, fade_a), true)
 	draw_hud()
@@ -307,8 +320,8 @@ func _draw() -> void:
 			block(520,34,110,21,Color("#13263ae8"))
 			center("LIMITE %d FPS" % game.fps_limit,575,48,10,MINT)
 		if game.auto_notice > 0 and game.quality == 3:
-			block(430,58,200,20,Color("#13263ae0"))
-			center("AUTO: %s" % ["BAJO","MEDIO","ALTO"][game.effective_quality],530,71,9,WARM)
+			block(10,10,119,20,Color("#13263ae0"))
+			center("AUTO: %s" % ["BAJO","MEDIO","ALTO"][game.effective_quality],69,24,9,WARM)
 	if game.fade > 0.01:
 		var iris := smoothstep(0.0,1.0,game.fade)
 		block(0,0,640,360,Color(0.03,0.04,0.09,iris*0.65))
@@ -378,6 +391,38 @@ func draw_scene() -> void:
 		draw_pickup(kit, camera)
 
 
+var canopies: Dictionary = {}
+
+# One retained triangle mesh per biome. Sway moves the branch as a whole.
+func build_canopy(stage: int) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var vertices := PackedVector2Array()
+	var shades := PackedColorArray()
+	var ink := Color("#101c24d9") if stage == 1 else Color("#17212ace")
+	for i in 3:
+		var tip := Vector2(36+i*34,86-i*32)
+		var root := Vector2(-16,-10)
+		var curve := Vector2(16+i*28,-3)
+		var last := root
+		for j in 7:
+			var u := (j+1)/7.0
+			var p := root.bezier_interpolate(curve,curve,tip,u)
+			var w := (p-last).normalized().orthogonal()*(1.8-u*1.5)
+			var blade := Vector2(-8+j*2+stage*10,14+4*sin(i+j)+i*2)*(1.2-u*0.68)
+			var edge := p+blade*0.5+Vector2(-4,1)
+			var rim := p+blade*0.52+Vector2(3,-2)
+			vertices.append_array(PackedVector2Array([last-w,last+w,p+w,last-w,p+w,p-w,
+				p,edge,p+blade,p,p+blade,rim]))
+			for k in 12:
+				shades.append(ink.lightened(0.12) if k >= 9 else ink)
+			last = p
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = shades
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
 func draw_foreground(camera: float) -> void:
 	# Edge-anchored foreground occluders: real parallax depth without hiding the arena.
 	if game.effective_quality <= 0:
@@ -385,43 +430,27 @@ func draw_foreground(camera: float) -> void:
 	var t: float = game.combat_clock
 	var sway: float = sin(t*0.9)
 	draw_set_transform(Vector2(0,-game.render_origin.y))
-	var left := 4.0 + fposmod(camera*0.16, 52.0)
-	var right := 636.0 - fposmod(camera*0.16 + 31.0, 52.0)
-	if game.stage == 0:
-		for side in [-1.0, 1.0]:
-			var base := Vector2(left if side > 0 else right, -8.0)
-			var fronds := 6 if game.effective_quality >= 2 else 4
-			for k in range(fronds):
-				var ang: float = 0.62 + k*0.15
-				var reach: float = 66.0 + (k % 3)*16.0
-				var tip: Vector2 = base + Vector2(side*cos(ang)*reach, sin(ang)*reach*1.15) + Vector2(sway*2.0, 0)
-				draw_line(base, tip, Color(0.06,0.10,0.09,0.66), 4.0, true)
-				if game.effective_quality >= 2:
-					for j in range(4):
-						var u: float = 0.30 + j*0.17
-						var q: Vector2 = base.lerp(tip, u)
-						draw_line(q, q + Vector2(-side*18.0, 13.0)*(1.0-u*0.6), Color(0.08,0.13,0.11,0.48), 2.0, true)
-	elif game.stage == 1:
-		for side in [-1.0, 1.0]:
-			var x: float = left - 6.0 if side > 0 else right + 10.0
-			draw_colored_polygon(PackedVector2Array([Vector2(x,-8),Vector2(x+34,-8),Vector2(x+26,360),Vector2(x-8,360)]), Color(0.03,0.06,0.05,0.46))
-			for k in range(3):
-				var y: float = 26.0 + k*52.0
-				draw_line(Vector2(x+24,y), Vector2(x+24+side*(74.0+sway*4.0), y-26.0), Color(0.03,0.06,0.05,0.38), 3.0, true)
-	elif game.stage == 2:
-		for side in [-1.0, 1.0]:
-			var x: float = left if side > 0 else right
-			draw_line(Vector2(x,-6), Vector2(x+side*(9.0+sway*2.0), 84.0), Color(0.04,0.05,0.08,0.5), 2.0, true)
-			for k in range(3):
-				draw_line(Vector2(x+side*2.0,k*24.0+8.0), Vector2(x+side*(2.0+sway),k*24.0+34.0), Color(0.10,0.12,0.18,0.4), 1.0)
-	else:
-		for side in [-1.0, 1.0]:
-			var x: float = left if side > 0 else right - 10.0
-			draw_rect(Rect2(x, 30.0, 10.0, 286.0), Color(0.09,0.03,0.08,0.52))
-			draw_rect(Rect2(x-12.0, 26.0, 34.0, 8.0), Color(0.12,0.04,0.10,0.55))
-			for k in range(4):
-				var px: float = x + 2.0 + k*8.0
-				draw_line(Vector2(px, 40.0), Vector2(px+sway*1.5, 40.0+30.0+k*7.0), Color(0.85,0.82,0.74,0.14), 2.0)
+	# Frame only the canopy. Continuous travel avoids the old 52 px wrap jump.
+	for side in [1.0,-1.0]:
+		var x: float = (0.0 if side > 0 else 640.0) + side*9*sin(camera*0.008)
+		draw_set_transform(Vector2(x, -game.render_origin.y),sway*0.018,Vector2(side,1))
+		if game.stage < 2:
+			if not canopies.has(game.stage):
+				canopies[game.stage] = build_canopy(game.stage)
+			draw_mesh(canopies[game.stage],null,Transform2D.IDENTITY,Color.WHITE)
+		else:
+			var ink := Color("#121528ed")
+			draw_colored_polygon(PackedVector2Array([Vector2(-14,-10),Vector2(133,-10),Vector2(70,9),Vector2(-14,19)]),ink)
+			for i in 3:
+				var at := Vector2(14+24*i,14-3*i)
+				var end := at+Vector2(sway*2,18+9*(2-i))
+				draw_line(at,end,ink,1.6,true)
+				if game.stage == 2:
+					draw_circle(end,3,Color("#a7ccdc"))
+					draw_line(end,end+Vector2(0,12),Color("#7994c2"),1.0)
+				else:
+					draw_colored_polygon(PackedVector2Array([end+Vector2(-4,-6),end+Vector2(4,-6),end+Vector2(4+sway*3,13),end+Vector2(-4+sway*3,13)]),Color("#e6ceabda"))
+					draw_line(end,end+Vector2(sway,8),Color("#aa4237"),2)
 	draw_set_transform(Vector2.ZERO)
 
 func draw_pickup(kit: Dictionary, camera: float) -> void:
@@ -513,7 +542,7 @@ func draw_deck(box: Rect2, height: float, camera: float, moving: bool) -> void:
 	var screen := Rect2(box.position - Vector2(camera,0),box.size)
 	if screen.end.x < 0 or screen.position.x > 640:
 		return
-	draw_rect(screen.grow(4), Color(0.04,0.05,0.07,0.18))
+	draw_texture_rect(game.scenery.soft,screen.grow_individual(34,8,34,26),false,Color(0.04,0.05,0.07,0.65))
 	var ramp := 39.0
 	var top := Rect2(screen.position + Vector2(ramp,-height), screen.size - Vector2(ramp*2.0,0.0))
 	var tint: Color = PROP_TONES[game.stage]
@@ -525,7 +554,12 @@ func draw_deck(box: Rect2, height: float, camera: float, moving: bool) -> void:
 		var left_y: float = screen.end.y - levels[section]
 		var right_y: float = screen.end.y - levels[section+1]
 		var front := PackedVector2Array([Vector2(left,left_y), Vector2(right,right_y), Vector2(right,screen.end.y+1), Vector2(left,screen.end.y+1)])
-		draw_colored_polygon(front, Color("#483024"))
+		draw_polygon(front,PackedColorArray([Color("#442b22"),Color("#442b22"),Color("#1c1a28"),Color("#1c1a28")]))
+		if section == 1:
+			for line in range(1,4):
+				block(left,left_y+height*line/4.0,right-left,1,Color("#9e7257",0.4))
+			draw_line(front[0],front[2],Color("#835c44"),3,true)
+			draw_line(front[1],front[3],Color("#835c44"),3,true)
 		var planks := PackedVector2Array([front[0] - Vector2(0,screen.size.y), front[1] - Vector2(0,screen.size.y), front[1], front[0]])
 		var u_left := (left - screen.position.x) / screen.size.x
 		var u_right := (right - screen.position.x) / screen.size.x
@@ -540,7 +574,14 @@ func draw_deck(box: Rect2, height: float, camera: float, moving: bool) -> void:
 		var edge_y := top.position.y + 6.0
 		for direction in [-1.0, 1.0]:
 			var x: float = top.get_center().x + direction * (top.size.x / 2.0 - 6.0)
-			draw_line(Vector2(x,edge_y), Vector2(x+direction*20.0,edge_y-57.0), Color("#af9371"), 2.0, true)
+			var hook := Vector2(x,edge_y)
+			var rope := Vector2(x+direction*20.0,edge_y-57.0)
+			draw_line(hook,rope,Color("#342634"),3.0,true)
+			draw_line(hook,rope,Color("#af9371"),1.4,true)
+			draw_circle(hook,4.0,Color("#352837"))
+			draw_arc(hook,3.0,0,TAU,12,WARM,1.3,true)
+			draw_line(rope,rope+Vector2(-direction*9,5),Color("#302837"),3,true)
+			draw_circle(rope,3.0,Color("#bc8752"))
 
 func draw_prop(prop: Dictionary, camera: float) -> void:
 	var world_box: Rect2 = prop.rect
@@ -587,13 +628,13 @@ func draw_world_fx() -> void:
 			continue
 		block(p.x-4,p.y+1,9,3,Color(0.1,0.16,0.2,0.45))
 		var tip: Vector2 = p-Vector2(0,24+shot.get("height",0.0))
-		var tail := Vector2(signf(shot.v.x),0)
+		var tail: Vector2 = shot.v.normalized()
 		var boss_dart: bool = shot.get("kind","") == "boss"
 		var tint := MINT if shot.get("friendly",false) else (Color("#fc665e") if boss_dart else WARM)
 		draw_line(tip-tail*34,tip-tail*6,Color(tint,0.55),2)
 		draw_line(tip-tail*26+Vector2(0,2),tip-tail*8+Vector2(0,2),Color(tint,0.25),1)
 		if boss_dart:
-			draw_set_transform(tip,shot.age*7.5)
+			draw_set_transform(tip,tail.angle())
 			draw_colored_polygon(PackedVector2Array([Vector2(9,0),Vector2(-4,-5),Vector2(-2,0),Vector2(-4,5)]),PAPER)
 			draw_set_transform(Vector2.ZERO)
 		else:
@@ -638,20 +679,13 @@ func draw_world_fx() -> void:
 				var pos := point-Vector2(0,(1.0-fraction)*24)
 				center(fx.label,pos.x+1,pos.y+1,15,Color(INK,fraction),true)
 				center(fx.label,pos.x,pos.y,15,Color(Color("#ffe499"),fraction),true)
-			"heavy_warning":
-				var memory: Dictionary = game.boss_move.get(fx.enemy,{})
-				var start: Vector2 = memory.get("from",fx.p)+Vector2(0,-origin.y)
-				var goal: Vector2 = memory.get("to",fx.p)+Vector2(0,-origin.y)
-				var face: float = memory.get("face",1.0)
-				var tip := start+Vector2(face*(47*(1.0-fraction)+13),-6)
-				var direction := Vector2(face,clampf(goal.y-start.y,-35,35)/125.0)
-				var side := direction.orthogonal()*4.0
-				var alpha: float = 0.4+fraction*0.55
-				draw_set_transform(start,0,Vector2(1,0.53))
-				draw_arc(Vector2.ZERO,12+8*(1.0-fraction),0,TAU,22,Color(WARM,alpha),2,true)
-				draw_set_transform(Vector2.ZERO)
-				draw_line(start+Vector2(face*10,-6),tip,Color(WARM,alpha*0.72),1.2,true)
-				draw_colored_polygon(PackedVector2Array([tip+direction*9,tip-direction*5+side,tip-direction*5-side]),Color(PAPER,alpha))
+			"landing":
+				var spread: float = (1.0-fraction)*32
+				for side in [-1.0,1.0]:
+					var root := point+Vector2(side*spread,0)
+					var tip := root+Vector2(side*(8+fraction*8),-6*(1-fraction))
+					draw_line(root,tip,Color(PAPER,fraction*0.76),1.4,true)
+					draw_texture_rect(game.scenery.soft,Rect2(root-Vector2(16,6),Vector2(32,10)),false,Color(fx.tint,fraction*0.65))
 			"slash":
 				draw_blade(point,fx,fraction)
 			"blast":
@@ -737,9 +771,12 @@ func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 		tint = Color("#ff7653")
 	elif combo == 2:
 		tint = Color("#ffd27a") if game.hero_style == 0 else Color("#ff8a5c")
-	var radius: float = (T.SPECIAL_RADIUS if spin else T.COMBO_REACH[combo]) + (1.0-f)*6
+	var radius: float = fx.reach + (1.0-f)*6
 	var start := (-2.7 if spin else -1.32)+(1.0-f)*0.92
 	var span := (5.4 if spin else 2.12)*(0.72+0.28*f)
+	if combo == 2:
+		start = -1.9 + (1.0-f)*1.2
+		span = 2.75*(0.72+0.28*f)
 	var edge := PackedVector2Array()
 	var strip := PackedVector2Array()
 	var core := PackedVector2Array()
@@ -748,7 +785,7 @@ func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 		var u := float(k)/steps
 		var d := Vector2.from_angle(start+span*u)
 		d.x *= fx.face
-		d.y *= 0.48 if spin else (-0.70 if combo == 1 else 0.70)
+		d.y *= 0.48 if spin else (-0.70 if combo == 1 else (0.86 if combo == 2 else 0.70))
 		var thickness := (12 if spin else 8)*sin(PI*u)*f
 		edge.append(p+d*radius)
 		strip.append(p+d*(radius-thickness))
@@ -773,13 +810,16 @@ func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 		var mid: Vector2 = edge[edge.size()/2]
 		draw_star(mid, (5.0 if spin else 3.6)*f, 0.3*fx.face, Color(PAPER, f*0.7))
 func draw_star(point: Vector2, radius: float, phase: float, color: Color) -> void:
+	if radius < 0.85:
+		return
 	var shape := PackedVector2Array()
 	shape.resize(12)
 	for index in range(12):
 		var a := phase+index*TAU/12.0
 		shape[index] = point+Vector2(cos(a),sin(a)) * (radius if index%3 == 0 else radius*0.39)
 	draw_colored_polygon(shape,color)
-	draw_circle(point,1.3,INK)
+	if radius > 4.0:
+		draw_circle(point,1.3,INK)
 
 func meter(x: float,y: float,w: float,h: float,f: float,tint: Color) -> void:
 	block(x-1,y-1,w+2,h+2,Color("#090e1c"))
@@ -811,6 +851,8 @@ func draw_hud() -> void:
 	var hp: float = game.hero.health
 	var health_color := Color("#ff655b") if hp <= 3 else (PAPER if game.hero.flash > 0 else Color("#60d4b4"))
 	meter(58,top+19,110,9,hp/T.PLAY_HEALTH,health_color)
+	if trailing_hp > hp:
+		block(58+11*hp,top+19,(trailing_hp-hp)*11,9,Color("#ffae76"))
 	if hp <= 3 and game.mode == "play":
 		block(58,top+19,110,9,Color(1.0,0.35,0.3,0.08+0.06*sin(game.combat_clock*8.0)))
 	for i in range(1,T.PLAY_HEALTH):
@@ -827,7 +869,6 @@ func draw_hud() -> void:
 	if game.score != _shown_score:
 		_shown_score = game.score
 		_score_pulse = 1.0
-	_score_pulse = maxf(0.0, _score_pulse - 0.11)
 	text("PUNTOS",Vector2(441,top+16),9,SOFT)
 	var sp: float = _score_pulse
 	text("%08d" % game.score, Vector2(440, top+34 - 2.0*sp), 15 + int(round(2.0*sp)), PAPER.lerp(WARM, sp), true)
@@ -840,16 +881,18 @@ func draw_hud() -> void:
 	text("%d%%" % int(100*progress),Vector2(604,top+37),9,SOFT)
 	if game.string_hits >= 3 and game.mode == "play":
 		var hits: int = game.string_hits
-		var rank := "S" if hits >= 20 else ("A" if hits >= 14 else ("B" if hits >= 8 else ""))
+		var rank := "S" if hits >= 20 else ("A" if hits >= 14 else ("B" if hits >= 8 else "C"))
 		var bump := 3.0*smoothstep(T.COMBO_WINDOW-0.16,T.COMBO_WINDOW,game.string_time)
 		var frac: float = clampf(game.string_time/T.COMBO_WINDOW, 0.0, 1.0)
 		var rank_col := Color("#ffe27a") if hits >= 14 else WARM
 		block(514,64-bump,122,31,Color("#101626da"))
 		block(514,64-bump,2,31,rank_col)
 		text("%02d" % hits,Vector2(524,86-bump),21,PAPER,true)
-		text("GOLPES  "+rank,Vector2(558,84-bump),11,rank_col,true)
+		text("GOLPES",Vector2(558,84-bump),10,rank_col,true)
+		if not rank.is_empty():
+			center(rank,620,85-bump,14,rank_col,true)
 		block(516,93-bump,114*frac,2,accent)
-		draw_arc(Vector2(626,79-bump), 4.5, -PI*0.5, -PI*0.5+TAU*frac, 14, Color(rank_col,0.85), 1.6, true)
+		draw_arc(Vector2(620,79-bump), 11.0, -PI*0.5, -PI*0.5+TAU*frac, 14, Color(rank_col,0.85), 1.6, true)
 	for enemy in game.enemies:
 		if enemy.role != "boss" or enemy.health <= 0:
 			continue
@@ -858,7 +901,7 @@ func draw_hud() -> void:
 		text(game.BOSSES[game.stage],Vector2(235,top+17),10,WARM,true)
 		text("FASE "+phase,Vector2(375,top+17),9,phase_col)
 		meter(235,top+24,181,9,float(enemy.health)/enemy.max_health,PAPER if enemy.flash > 0 else Color("#ec6258"))
-		for i in [0.333,0.5,0.667]:
+		for i in ([0.333,0.5] if game.stage == 3 else [0.5]):
 			block(235+181*i,top+24,1,9,INK)
 		if enemy.eclipse_phase and game.effective_quality > 0:
 			draw_arc(Vector2(416, top+20), 6, 0, TAU, 14, Color(WARM, 0.35 + 0.15*sin(game.combat_clock*8.0)), 1.2, true)
@@ -897,6 +940,8 @@ func draw_mobile_hud() -> void:
 	block(557, top + 36, 64.0 * clampf(game.hero.position.x / game.stage_width(), 0.0, 1.0), 4, TEAL)
 
 func draw_prompts() -> void:
+	if game.stage_intro > 0.0:
+		return
 	if game.banner > 0:
 		var boss: bool = game.active and game.wave == 3
 		var title: String = game.BOSSES[game.stage] if boss else game.NAMES[game.stage]
@@ -954,7 +999,9 @@ func draw_title() -> void:
 	if sheen < 0.55:
 		draw_colored_polygon(PackedVector2Array([Vector2(sheen_x,96),Vector2(sheen_x+26,96),Vector2(sheen_x+8,146),Vector2(sheen_x-18,146)]), Color(1.0,0.96,0.86,0.07))
 	block(36,282,220,1,Color(WARM,0.5))
-	text("BEAT 'EM UP ARCADE   ·   ACCIÓN DE SOMBRAS", Vector2(37,305), 9, Color(PAPER,0.72), true)
+	if not game.mobile_mode:
+		var quick: bool = game.hero_style == 0
+		text("Más velocidad y ataque rápido" if quick else "Más alcance y daño en el remate",Vector2(36,309),11,MINT if quick else WARM,true)
 	if game.mobile_mode:
 		button(Rect2(35, 148, 289, 48), "Jugar", game.begin, true)
 		button(Rect2(35, 206, 91, 36), "Sectores", game.open_sectors)
@@ -993,7 +1040,12 @@ func draw_dialog(title: String,message: String,label: String,action: Callable) -
 	if terminal:
 		text("BAJAS %d    SECRETOS %d    BOTÍN %d" % [game.stats.kills,game.stats.secrets,game.stats.loot],Vector2(133,top+97),11,MINT)
 		text("COMBOS MÁX %d    ESQUIVAS %d" % [int(game.stats.get("combo",0)),int(game.stats.get("evaded",0))],Vector2(133,top+111),10,SOFT)
-	var primary_y := top+139.0 if terminal else top+112.0
+	else:
+		var quick: bool = game.hero_style == 0
+		text("SOMBRA VELOZ" if quick else "ECLIPSE PESADO",Vector2(133,top+74),10,MINT if quick else WARM,true)
+		text(game.NAMES[game.stage],Vector2(270,top+74),10,PAPER,true)
+		text("OLEADA %d/4    %d S    %08d PTS" % [mini(4,game.wave+1),int(game.sector_time),game.score],Vector2(133,top+90),10,SOFT)
+	var primary_y := top+139.0 if terminal else top+98.0
 	button(Rect2(132,primary_y,376,32),label,action,true)
 	if game.mode == "pause":
 		button(Rect2(132,top+139,117,27),"Reiniciar",game.begin)
@@ -1044,7 +1096,9 @@ func draw_sectors() -> void:
 		var hovering := card.has_point(pointer)
 		if hovering:
 			card.position.y -= 3.0
-		var preview: Texture2D = sector_art(i)[2]
+		if not _previews.has(i):
+			_previews[i] = load(SECTOR_ART_PATHS[i][2])
+		var preview: Texture2D = _previews[i]
 		block(card.position.x+4,card.position.y+5,288,122,Color(0.01,0.02,0.04,0.45))
 		draw_texture_rect(preview, Rect2(card.position.x,card.position.y,288,96), false, Color.WHITE if hovering else Color("#cfd6dc"))
 		block(card.position.x,card.position.y+96,288,26,Color("#203341" if hovering else "#14232f"))
@@ -1052,7 +1106,9 @@ func draw_sectors() -> void:
 		outline(card.position.x,card.position.y,288,122,accents[i] if hovering else Color("#78929d"))
 		text("%02d" % (i+1), Vector2(card.position.x+10,card.position.y+114), 12, accents[i], true)
 		text(game.NAMES[i], Vector2(card.position.x+32,card.position.y+114), 12, PAPER, true)
-		text(game.BOSSES[i], Vector2(card.position.x+158,card.position.y+114), 9, Color(accents[i],0.85))
+		var right := card.end.x
+		block(right-155,card.position.y+73,155,20,Color("#101626e8"))
+		center(game.BOSSES[i],right-77,card.position.y+87,10,accents[i],true)
 		buttons[card] = game.begin_at.bind(i)
 	text("1–4 Seleccionar   Esc Volver", Vector2(28,343), 10, SOFT)
 func draw_options() -> void:

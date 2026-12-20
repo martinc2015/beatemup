@@ -16,7 +16,7 @@ const WAVES = [
 	[["heavy","ranger","runner"],["heavy","ranger","duelist","guard"],["duelist","heavy","runner","ranger"],["heavy","runner","duelist","ranger","boss"]]
 ]
 const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse","ram"]]
-const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss"]
+const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss","streak","evade"]
 
 var hero
 var world: CanvasLayer
@@ -70,6 +70,11 @@ var no_save := false
 var mix_bus := 0
 var fullscreen := false
 var music: AudioStreamPlayer
+var tail: AudioStreamPlayer
+var music_level := 0.0
+var crossfade := 0.0
+var duck := 0.0
+var foot_index := 0
 var air: AudioStreamPlayer
 var music_id := ""
 var focus := 20.0
@@ -99,7 +104,6 @@ var panorama: Node2D
 var ambient_motes: CPUParticles2D
 var last_tick := -1
 var _redraw_accum := 0.0
-var boss_move: Dictionary = {}
 var effect_budget := 0
 var sound_budget := 0
 var previous_camera := 0.0
@@ -160,6 +164,7 @@ func _ready() -> void:
 	var data := ConfigFile.new()
 	if data.load("user://partida.cfg") == OK:
 		best = int(data.get_value("score","record",0))
+	apply_quality()
 	prepare_stage(0)
 	mode = "title"
 	set_music("menu")
@@ -390,12 +395,12 @@ func toggle_rate() -> void:
 
 func sync_physics_rate() -> void:
 	# 60fps mode or auto-low on modest/web => 60Hz physics to cut CPU in half.
-	if qa_session:
+	if qa_session and OS.get_cmdline_user_args().has("--fixed-simulation"):
 		return
 	var want := 120
 	if fps_limit == 60:
 		want = 60
-	elif quality == 3 and effective_quality <= 0:
+	elif effective_quality <= 0:
 		want = 60
 	elif OS.has_feature("web") and effective_quality <= 1:
 		want = 60
@@ -449,13 +454,16 @@ func apply_quality() -> void:
 		mat.set_shader_parameter("vignette_strength", 0.7 if effective_quality < 2 else 0.9)
 	sync_physics_rate()
 
+func frame_budget() -> float:
+	return 1000.0 / (60.0 if fps_limit == 60 or OS.has_feature("web") else 120.0)
+
 func resolve_quality() -> int:
 	if quality >= 0 and quality <= 2:
 		return quality
 	# Auto: start conservative on web/mobile, higher on desktop.
 	var base := 1 if (mobile_mode or OS.has_feature("web")) else 2
 	# Drop if sustained slow frames (budget follows the selected 60/120 Hz target).
-	var budget_ms := 1000.0 / (60.0 if fps_limit == 60 else 120.0)
+	var budget_ms := frame_budget()
 	var target_ms := budget_ms * 1.18 + 1.1
 	if perf_slow >= 1.0 or perf_accum_ms > target_ms * 1.25:
 		base -= 1
@@ -465,7 +473,7 @@ func resolve_quality() -> int:
 	if OS.has_feature("web") and perf_accum_ms > 18.0:
 		base = mini(base, 1)
 	# Raise slowly if stable.
-	if base < 2 and perf_good > 5.0 and perf_slow < 0.2 and perf_accum_ms < target_ms * 0.85:
+	if base < 2 and not mobile_mode and perf_good > 5.0 and perf_slow < 0.2 and perf_accum_ms < target_ms * 0.85:
 		base += 1
 	return clampi(base, 0, 2)
 
@@ -528,14 +536,68 @@ func toggle_sound() -> void:
 	save_settings()
 	sound("menu")
 
+# One outstanding request. Keep the next sector resident until select() takes ownership.
+var warm_paths: Array[String] = []
+var warm_pending := ""
+var warm_cache: Dictionary = {}
+var warm_delay := 0.0
+
+func plan_loads(index: int) -> void:
+	warm_paths.clear()
+	# Preserve warmed title resources when Jugar starts the same sector.
+	for key in ["guard","ranger","heavy",["bronce","sombra","ranger","regent"][index]]:
+		warm_paths.append(Fighter.ATLAS_PATHS[key])
+	warm_paths.append("res://assets/audio/boss%d.ogg" % index)
+	if index+1 < NAMES.size():
+		for i in 2:
+			warm_paths.append(View.SECTOR_ART_PATHS[index+1][i])
+		warm_paths.append("res://assets/audio/air_%d.ogg" % (index+1))
+		warm_paths.append("res://assets/audio/stage%d.ogg" % (index+1))
+	else:
+		warm_paths.append("res://assets/audio/win.ogg")
+	for path in warm_cache.keys():
+		if not warm_paths.has(path):
+			warm_cache.erase(path)
+	warm_delay = 0.06
+
+func warm_assets(dt: float) -> void:
+	if not warm_pending.is_empty():
+		var status := ResourceLoader.load_threaded_get_status(warm_pending)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			warm_cache[warm_pending] = ResourceLoader.load_threaded_get(warm_pending)
+		warm_pending = ""
+	if warm_paths.is_empty() or mode == "pause":
+		return
+	warm_delay -= dt
+	if warm_delay > 0.0:
+		return
+	# Single-threaded web build. Use title or breaks between waves for decoding.
+	if OS.has_feature("web") and mode == "play" and active:
+		return
+	var path: String = warm_paths.pop_front()
+	if ResourceLoader.has_cached(path):
+		return
+	warm_delay = 0.09
+	if OS.has_feature("web"):
+		warm_cache[path] = load(path)
+	elif ResourceLoader.load_threaded_request(path) == OK:
+		warm_pending = path
+
 func prepare_stage(index: int) -> void:
 	stage = index
+	air.stream_paused = false
+	camera_lift = 0
+	kick = Vector2.ZERO
 	select_air(index)
 	set_music("stage"+str(stage))
 	camera_x = 0
 	previous_camera = 0
-	scenery.select(index,View.sector_art(index),stage_width(),quality)
+	scenery.select(index,View.sector_art(index),stage_width(),effective_quality)
 	scenery.scroll(render_origin)
+	if DisplayServer.get_name() != "headless":
+		plan_loads(index)
 	ambient_motes.color = scenery.dust_color()
 	if index == 0:
 		ambient_motes.gravity = Vector2(6,-5); ambient_motes.direction = Vector2(0.35,-1); ambient_motes.scale_amount_max = 1.8
@@ -581,6 +643,7 @@ func prepare_stage(index: int) -> void:
 	modulate = Color.WHITE
 
 func _process(dt: float) -> void:
+	warm_assets(dt)
 	rate_banner = maxf(0,rate_banner-dt)
 	auto_notice = maxf(0.0, auto_notice - dt)
 	fade = maxf(0.0,fade-dt*1.6)
@@ -590,7 +653,7 @@ func _process(dt: float) -> void:
 		perf_timer += dt
 		perf_samples += 1
 		perf_accum_ms = lerpf(perf_accum_ms, dt * 1000.0, 0.08)
-		var target_ms := (1000.0 / 55.0) if fps_limit != 60 else (1000.0 / 55.0)
+		var target_ms := frame_budget()*1.15
 		if dt * 1000.0 > target_ms:
 			perf_slow = minf(perf_slow + dt, 6.0)
 			perf_good = 0.0
@@ -605,6 +668,7 @@ func _process(dt: float) -> void:
 				auto_notice = 2.0
 			perf_timer = 0.0
 	var paused := mode == "pause" or (mode in ["options","controls"] and submenu_return == "pause")
+	mix_music(dt,paused)
 	if not paused:
 		combat_clock += dt
 	var in_world := mode in ["play","clear","win","over","pause"]
@@ -637,15 +701,20 @@ func _process(dt: float) -> void:
 	if absf(camera_x-previous_camera) > 32.0 or mode != "play":
 		scroll = camera_x
 	var impact := Vector2.ZERO
-	if shake > 0 and mode == "play":
-		impact.x = sin(combat_clock * 84.0) * shake + kick.x
-		impact.y = cos(combat_clock * 62.0) * shake * 0.34 + kick.y
+	if mode == "play" and (shake > 0 or kick.length_squared() > 0.001):
+		# One directional kick, then a damped return. Avoid buzzing during hitstop.
+		var weight := 0.22 if freeze > 0.0 else 0.68
+		impact.x = sin(combat_clock*54.0)*shake*weight + kick.x
+		impact.y = cos(combat_clock*41.0)*shake*weight*0.42 + kick.y
 	# Modern framing: the camera eases up with jumps and raised platforms.
 	var lift_goal := clampf(hero.altitude*0.20 + maxf(0.0,hero.elevation-24.0)*0.10, 0.0, 18.0)
 	camera_lift = lerpf(camera_lift, lift_goal, 1.0 - exp(-7.0*dt))
 	var origin := Vector2(scroll,-camera_lift)-impact
 	var origin_changed := render_origin != origin
 	if origin_changed:
+		if not refresh:
+			view.queue_redraw()
+			panorama.queue_redraw()
 		$Camara.position = origin + Vector2(320,180)
 		$Camara.force_update_scroll()
 		render_origin = origin
@@ -665,7 +734,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if mode != "play":
 		return
-	kick = kick.move_toward(Vector2.ZERO, 42.0*dt)
+	kick *= exp(-dt*17.0)
 	if freeze > 0:
 		freeze = maxf(0,freeze-dt)
 		return
@@ -938,6 +1007,9 @@ func can_attack(enemy) -> bool:
 	for other in enemies:
 		if other != enemy and other.state in ["tell","strike"]:
 			count += 1
+			# Stagger a second tell so two melee hits never share the same cue.
+			if other.state == "tell" and other.clock < 0.13 and other.chosen_action != "shot" and enemy.role != "ranger":
+				return false
 			if other.chosen_action == "shot":
 				shot_count += 1
 	return count < T.ACTORS_PER_ATTACK and (enemy.role != "ranger" or shot_count == 0)
@@ -1169,7 +1241,7 @@ func record_hit(target, kind: String, damage := 1) -> void:
 	string_hits += 1
 	stats["combo"] = maxi(int(stats.get("combo", 0)), string_hits)
 	focus = minf(100,focus+(10 if kind == "finisher" else (2 if kind == "special" else 6)))
-	if stats.has(kind):
+	if kind != "combo" and stats.has(kind):
 		stats[kind] += 1
 	score += 25 + mini(string_hits, 20)
 	var heavy: bool = kind in ["finisher","special","dive"] or target.health <= 0
@@ -1183,6 +1255,8 @@ func record_hit(target, kind: String, damage := 1) -> void:
 		if kdir == 0.0:
 			kdir = float(hero.facing)
 		kick = Vector2(-kdir*3.2, -1.3) * (1.35 if kind in ["finisher","special"] else 1.0)
+	if heavy:
+		duck = 2.8
 	play_impact(kind, target.health <= 0)
 	var point: Vector2 = target.position-Vector2(0,30+target.altitude+target.elevation)
 	particles(point,Color("#99dfcd") if kind == "special" else Color("#ffd685"),16 if kind in ["finisher","special"] else T.FX_COUNT)
@@ -1193,7 +1267,7 @@ func record_hit(target, kind: String, damage := 1) -> void:
 	# Combo milestone feedback (readable, non-spammy).
 	if string_hits in [5, 10, 15, 20] and role_is_hero_attack(kind):
 		visuals.append({"p":hero.position-Vector2(0,72+hero.elevation),"life":0.55,"max":0.55,"type":"heal","label":"COMBO x%d" % string_hits})
-		sound("pickup")
+		sound("streak")
 
 func role_is_hero_attack(kind: String) -> bool:
 	return kind in ["combo","finisher","special","dive","shuriken"]
@@ -1203,6 +1277,7 @@ func hurt_hero(damage: int, direction: Vector2) -> bool:
 		if hero.state == "dodge" and hero.evade_credit:
 			hero.evade_credit = false
 			stats.evaded += 1
+			sound("evade")
 			focus = minf(100,focus+14)
 			visuals.append({"p":hero.position-Vector2(0,60+hero.elevation),"life":0.65,"max":0.65,"type":"heal","label":"EVASIÓN"})
 		return false
@@ -1249,12 +1324,6 @@ func fire(enemy) -> void:
 func boss_warning(enemy) -> void:
 	add_danger(hero.position,true,"fire")
 	add_danger(hero.position+Vector2(enemy.facing*48,-24),true,"fire")
-
-func heavy_warning(enemy,clock: float) -> void:
-	if enemy.heavy_windup <= 0.0:
-		enemy.heavy_windup = 0.001
-		boss_move[enemy.get_instance_id()] = {"from":enemy.position,"to":hero.position,"face":enemy.facing}
-		visuals.append({"p":enemy.position-Vector2(0,54+enemy.elevation),"life":maxf(0.02,T.ENEMY_WINDUP-clock+0.13),"max":maxf(0.02,T.ENEMY_WINDUP-clock+0.13),"type":"heavy_warning","enemy":enemy.get_instance_id()})
 
 func rain_blades(enemy) -> void:
 	var count: int = 4
@@ -1314,13 +1383,17 @@ func add_danger(point: Vector2, big: bool, kind: String = "fire") -> void:
 func dodge_trace(who) -> void:
 	var p: Vector2 = who.position-Vector2(0,13+who.elevation)
 	visuals.append({"p":p,"life":0.16,"max":0.16,"type":"dodge","face":who.facing})
-	visuals.append({"p":who.position-Vector2(0,2),"life":0.22,"max":0.22,"type":"echo","color":Color("#8fe8de")})
+	if who.clock < 0.10:
+		visuals.append({"p":who.position-Vector2(0,who.elevation),"life":0.18,"max":0.18,"type":"landing","tint":Color("#8fe8de")})
 
 func slash(who, combo: int) -> void:
 	var point: Vector2 = who.position - Vector2(0,(40 if who.role == "boss" else 30)+who.altitude+who.elevation)
 	if combo == 3:
 		visuals.append({"p":who.position,"life":0.28,"max":0.28,"type":"ring"})
-	visuals.append({"p":point,"life":0.13,"max":0.13,"type":"slash","face":who.facing,"combo":combo,"hostile":who != hero})
+	var reach: float = T.SPECIAL_RADIUS if combo == 3 else who.combo_reach()
+	if who != hero:
+		reach = 67.0 if who.role == "boss" else 39.0
+	visuals.append({"p":point,"life":0.13,"max":0.13,"reach":reach,"type":"slash","face":who.facing,"combo":combo,"hostile":who != hero})
 
 func land_fx(point: Vector2) -> void:
 	var wet := stage == 2 and floor_limit(point.x)-point.y < 17.0
@@ -1331,7 +1404,7 @@ func land_fx(point: Vector2) -> void:
 	if wet:
 		visuals.append({"p":point,"life":0.20,"max":0.20,"type":"splash"})
 	else:
-		visuals.append({"p":point+Vector2(0,-2),"life":0.18,"max":0.18,"type":"blast"})
+		visuals.append({"p":point+Vector2(0,-2),"life":0.22,"max":0.22,"type":"landing","tint":dust})
 	# landing feel: subtle thump + micro shake (skip tiny/noisy repeats)
 	if effect_budget <= 8:
 		sound("step")
@@ -1421,7 +1494,7 @@ func stage_clear() -> void:
 	terminal_clock = 0
 	mode = "clear"
 	save_record()
-	sound("clear")
+	sound("seal_"+str(stage))
 	visuals.append({"p":hero.position-Vector2(0,24),"life":0.5,"max":0.5,"type":"ring"})
 	particles(hero.position-Vector2(0,24),Color("#a1e5cc"),18)
 
@@ -1436,6 +1509,7 @@ func next_stage() -> void:
 	var carry_health: int = hero.health
 	var carry_focus: float = focus
 	var carry_stars: int = stars
+	fade = 0.64
 	prepare_stage(stage+1)
 	hero.health = mini(hero.max_health, maxi(carry_health, 4))
 	focus = maxf(focus, carry_focus * 0.5)
@@ -1459,12 +1533,20 @@ func build_audio() -> void:
 	music.bus = &"Mezcla"
 	music.volume_db = T.MUSIC_DB
 	add_child(music)
+	tail = AudioStreamPlayer.new()
+	tail.bus = &"Mezcla"
+	add_child(tail)
+	var limiter := AudioEffectLimiter.new()
+	limiter.ceiling_db = -1.0
+	limiter.threshold_db = -1.0
+	AudioServer.add_bus_effect(mix_bus,limiter)
 	air = AudioStreamPlayer.new()
 	air.bus = &"Mezcla"
 	add_child(air)
 	for key in SOUND_NAMES:
 		clips[key] = load("res://assets/audio/"+key+".wav")
 	for i in range(4):
+		clips["seal_"+str(i)] = load("res://assets/audio/seal_"+str(i)+".wav")
 		clips["foot_"+str(i)] = load("res://assets/audio/foot_"+str(i)+".wav")
 	for i in range(8):
 		var speaker := AudioStreamPlayer.new()
@@ -1524,6 +1606,14 @@ func set_music(track: String) -> void:
 		stream.loop = true
 	elif stream is AudioStreamMP3:
 		stream.loop = true
+	if music.playing and track != "menu":
+		var swap := tail
+		tail = music
+		music = swap
+		crossfade = 0.48
+	else:
+		tail.stop()
+		crossfade = 0.0
 	music.stream = stream
 	var base := T.MUSIC_DB
 	if track.begins_with("boss"):
@@ -1532,15 +1622,29 @@ func set_music(track: String) -> void:
 		base += 0.5
 	elif track == "menu":
 		base += 1.0
-	music.volume_db = base
+	music_level = base
+	music.volume_db = -50.0 if crossfade > 0 else base
 	music.play()
+
+func mix_music(dt: float, paused: bool) -> void:
+	duck = move_toward(duck,0.0,dt*11.0)
+	var level := music_level - duck - (4.0 if paused else 0.0)
+	if crossfade > 0.0:
+		crossfade = maxf(0,crossfade-dt)
+		var angle := crossfade*PI/0.96
+		tail.volume_db = T.MUSIC_DB + linear_to_db(maxf(0.001,sin(angle)))
+		level += linear_to_db(maxf(0.001,cos(angle)))
+		if crossfade == 0.0:
+			tail.stop()
+	music.volume_db = level
 
 func footstep() -> void:
 	var speaker: AudioStreamPlayer = voice[voice_cursor % (voice.size()-2)]
 	voice_cursor = (voice_cursor+1)%(voice.size()-2)
 	speaker.stream = clips["foot_"+str(stage)]
 	speaker.volume_db = T.SFX_DB-11
-	speaker.pitch_scale = [0.89,1.14,0.98,1.34][stage]
+	foot_index = (foot_index+1)%4
+	speaker.pitch_scale = [0.89,1.14,0.98,1.34][stage]*[0.97,1.03,1.0,1.05][foot_index]
 	speaker.play()
 
 func sound(key: String) -> void:
@@ -1550,7 +1654,9 @@ func sound(key: String) -> void:
 	if sound_budget > 6 and not (key in ["clear","warning","boss","pickup"]):
 		return
 	var speaker: AudioStreamPlayer
-	if key in ["warning","trap","boss"]:
+	if key.begins_with("seal_"):
+		speaker = voice[-2]
+	elif key in ["warning","trap","boss"]:
 		speaker = voice[-1]
 	elif key in ["clear","pickup","guard"]:
 		speaker = voice[-2]
@@ -1560,4 +1666,6 @@ func sound(key: String) -> void:
 	speaker.stream = clips[key]
 	speaker.volume_db = T.SFX_DB+(2.5 if key == "warning" else 0.0)
 	speaker.pitch_scale = 0.97 + rng.randf()*0.09
+	if key.begins_with("seal_"):
+		speaker.pitch_scale = 1.0
 	speaker.play()

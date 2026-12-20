@@ -75,6 +75,7 @@ func _ready() -> void:
 		audio_capture.buffer_length = 1.55
 		AudioServer.add_bus_effect(game.mix_bus,audio_capture)
 	game.fps_limit = rate
+	game.sync_physics_rate()
 	Engine.max_fps = rate
 	process_start = Time.get_ticks_usec()
 	real_start = process_start
@@ -259,6 +260,7 @@ func menu_checks() -> void:
 	if game.stars != stars - 2 or game.stats.stars_thrown != 2:
 		bad.append("Intro numérico debe lanzar un shuriken y el 2 numérico no debe lanzarlo")
 	for direction in ["right","left"]:
+		var first := Time.get_ticks_msec()
 		set_key(direction,true)
 		await get_tree().create_timer(0.16).timeout
 		var walk_speed: float = absf(game.hero.velocity.x)
@@ -267,9 +269,10 @@ func menu_checks() -> void:
 		set_key(direction,false)
 		await get_tree().create_timer(0.05).timeout
 		set_key(direction,true)
+		print("Doble toque ",direction," ms ",Time.get_ticks_msec()-first)
 		await get_tree().create_timer(0.19).timeout
 		if game.run_direction == 0 or absf(game.hero.velocity.x) < walk_speed * 1.3:
-			bad.append("La carrera por doble toque no aumentó la velocidad hacia " + direction)
+			bad.append("Carrera %s: marcha %.1f, carrera %.1f, dirección %d" % [direction,walk_speed,game.hero.velocity.x,game.run_direction])
 		set_key(direction,false)
 		await get_tree().create_timer(0.05).timeout
 		if game.run_direction != 0:
@@ -348,6 +351,9 @@ func toward(delta: Vector2, x_gap: float, y_gap: float) -> void:
 	set_key("up",delta.y < -y_gap)
 	set_key("down",delta.y > y_gap)
 
+var hitches: Array = []
+var combat_frames := PackedFloat64Array()
+
 func _process(_dt: float) -> void:
 	if record_clip:
 		pull_audio()
@@ -355,7 +361,12 @@ func _process(_dt: float) -> void:
 		return
 	var now := Time.get_ticks_usec()
 	if last_real > 0:
-		unscaled.append((now-last_real)/1000.0)
+		var ms := (now-last_real)/1000.0
+		unscaled.append(ms)
+		if game.mode == "play" and game.active:
+			combat_frames.append(ms)
+		if ms > 12.5 and hitches.size() < 100:
+			hitches.append([test_time,ms,game.stage,game.wave,game.mode,game.music_id,game.enemies.size(),game.stats.hits])
 	last_real = now
 	highest_music_position = maxf(highest_music_position,game.music.get_playback_position())
 	if not music_seen.has(game.music_id):
@@ -388,6 +399,10 @@ func _process(_dt: float) -> void:
 	if game.mode == "play" and game.stats.loot > 0:
 		capture("recuperacion_kit")
 	if game.mode == "play":
+		if game.hero.sprite.animation == &"sprint":
+			capture("carrera_"+str(game.hero.sprite.frame))
+		if game.hero.state == "dodge" and game.hero.clock > 0.105:
+			capture("deslizamiento")
 		for enemy in game.enemies:
 			if enemy.role == "boss" and enemy.state == "enter":
 				capture("jefe_entrada")
@@ -418,7 +433,7 @@ func _physics_process(dt: float) -> void:
 		return
 	test_time += dt
 	ticks += 1
-	if ticks % 174 == 0 and count < 14:
+	if scenario != "menus" and ticks % 174 == 0 and count < 14:
 		capture("juego_%04d" % ticks)
 	if game.hero:
 		jump_apex = maxf(jump_apex,game.hero.altitude)
@@ -620,6 +635,10 @@ func play_bot() -> void:
 			tap("jump")
 			jump_wait = 0.95
 		return
+	if scenario == "sprint" and test_time < 1.2:
+		toward(Vector2.RIGHT,0,0)
+		game.run_direction = 1
+		return
 	if scenario in ["jump","coast"] and test_time < 2.05:
 		toward(Vector2(1,-sin(test_time*5)),0,0.4)
 		if jump_wait <= 0 and test_time > 0.35 and hero.state != "dive":
@@ -818,8 +837,9 @@ func finish() -> void:
 		"audio_rate":32000,"audio_position_max_s":highest_music_position,
 		"seconds_simulated":test_time,"seconds_real":(Time.get_ticks_usec()-real_start)/1000000.0,
 		"first_play_ms":(first_play-process_start)/1000.0,"health":game.hero.health,"lives":game.bank,
-		"score":game.score,"hero_style":hero_style,"fps_limit":game.fps_limit,"frames":durations.size(),
+		"score":game.score,"hero_style":hero_style,"fps_limit":game.fps_limit,"physics_hz":Engine.physics_ticks_per_second,"quality":game.effective_quality,"frames":durations.size(),
 		"fps_mean":1000.0*durations.size()/maxf(1.0,sum),"fps_1pct_low":fps_1pct_low,
+		"hitches":hitches,"combat_frames":combat_frames.size(),"combat_low":combat_low(),
 		"frame_median_ms":percentile(durations,0.5),
 		"frame_p95_ms":percentile(durations,0.95),"frame_p99_ms":percentile(durations,0.99),
 		"frame_max_ms":durations[-1] if not durations.is_empty() else 0.0,
@@ -850,7 +870,7 @@ func finish() -> void:
 		file.close()
 	game.set_physics_process(false)
 	game.set_process(false)
-	for player in [game.music, game.air] + game.voice + game.impact_voices:
+	for player in [game.music, game.tail, game.air] + game.voice + game.impact_voices:
 		player.stop()
 	# --fixed-fps may run hundreds of ticks within a single audio buffer.
 	if DisplayServer.get_name() == "headless":
@@ -864,3 +884,13 @@ func percentile(samples: Array,value: float) -> float:
 	if samples.is_empty():
 		return 0.0
 	return samples[mini(samples.size()-1,int(samples.size()*value))]
+
+func combat_low() -> float:
+	if combat_frames.is_empty():
+		return 0.0
+	combat_frames.sort()
+	var n := ceili(combat_frames.size()*0.01)
+	var total := 0.0
+	for i in range(1,n+1):
+		total += combat_frames[-i]
+	return 1000.0*n/maxf(0.001,total)

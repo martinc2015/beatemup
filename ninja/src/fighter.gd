@@ -11,16 +11,19 @@ const ATLAS_PATHS := {
 	"regent": "res://assets/scenery/regent.png",
 }
 static var _atlas_cache: Dictionary = {}
+const MOTION := preload("res://assets/scenery/ren_motion.png")
+# Additional 512 px cells. Register each sole to the 352 px sheet's baseline.
+const SOLES := [470,444,472,444,437,433]
 const REN_FRAMES := {
 	"idle": [0, 1], "walk": [2, 3, 2, 3], "strike": [4, 5, 6],
-	"strike2": [6, 5, 1], "strike3": [4, 5, 6], "jump": [7], "dive": [8],
-	"hurt": [10], "down": [11], "tell": [4], "land": [6, 0],
-	"dodge": [7, 9, 6], "cast": [4, 5, 0], "special": [4, 5, 6, 0],
+	"strike2": [6, 5, 1], "strike3": [4, 5, 6, 1], "sprint": [12,13,14,13], "jump": [16,7,15], "dive": [8],
+	"hurt": [10], "down": [11], "tell": [4], "land": [15, 0],
+	"dodge": [15, 17, 15], "cast": [4, 5, 0], "special": [4, 5, 6, 0],
 }
 const ENEMY_FRAMES := {
 	"idle": [0], "walk": [1, 2], "strike": [3, 4, 5],
 	"strike2": [3, 4, 5], "strike3": [3, 4, 5], "jump": [6], "dive": [6],
-	"hurt": [7], "down": [8], "tell": [3], "land": [5, 0],
+	"hurt": [7,5], "down": [7,8,5], "tell": [0,3,6], "land": [5, 0],
 	"dodge": [6, 0], "cast": [3, 4, 5], "special": [3, 4, 5],
 }
 const FRAMES = {
@@ -44,6 +47,7 @@ var clock := 0.0
 var altitude := 0.0
 var lift := 0.0
 var elevation := 0.0
+var dive_landing := false
 var dodge_timer := 0.0
 var dodge_direction := Vector2.ZERO
 var evade_credit := false
@@ -68,9 +72,6 @@ var queue_time := 0.0
 var display_health := 0.0
 var shadow_height := -1.0
 var was_marked := false
-var attack_serial := 0
-var seen_attack_serial := -1
-var heavy_windup := 0.0
 var last_pose := -1
 var unique_hits: Dictionary = {}
 var chosen_action := ""
@@ -158,6 +159,10 @@ func frames_for_skin() -> SpriteFrames:
 			region.atlas = source
 			region.filter_clip = true
 			region.region = Rect2((frame % 4) * 352, floori(frame / 4.0) * 352, 352, 352) if atlas else Rect2(frame * 264, skin * 264, 264, 264)
+			if role == "hero" and frame >= 12:
+				var cell: int = frame-12
+				region.atlas = MOTION
+				region.region = Rect2((cell%3)*512, floori(cell/3.0)*512,512,512)
 			frames.add_frame(name, region)
 	sheets[index] = frames
 	return frames
@@ -176,7 +181,7 @@ func sim(dt: float) -> void:
 	if role == "hero":
 		if queue_time > 0:
 			queue_time -= dt
-			if state in ["idle","walk"]:
+			if state in ["idle","walk","jump"]:
 				queue_time = 0
 				world.stats["buffered_exec"] = int(world.stats.get("buffered_exec", 0)) + 1
 				hero_action(queued_action)
@@ -192,7 +197,7 @@ func sim(dt: float) -> void:
 			juggle = 0
 			world.land_fx(position)
 			if state == "jump":
-				set_state("idle")
+				set_state("land")
 			elif state == "dive":
 				set_state("land")
 			elif state == "hurt" and health > 0 and role != "hero":
@@ -214,10 +219,13 @@ func sim(dt: float) -> void:
 		push.y = 0
 	position = corrected
 	elevation = move_toward(elevation,world.height_at(position),122*dt)
-	if state in ["walk","approach","retreat","enter"] and travel_speed > 6.0:
+	if state in ["walk","approach","retreat","flank","enter"] and travel_speed > 6.0:
 		stride = fposmod(stride+travel_speed*dt/(15.0 if role == "hero" else 9.0),4.0)
 	if role == "hero" or absf(position.x - world.camera_x) < 520.0 or state in ["tell","strike","hurt","down"]:
 		refresh_sprite(travel_speed, dt)
+
+func combo_reach() -> float:
+	return T.COMBO_REACH[combo] + (6.0 if world.hero_style == 1 and combo == 2 else 0.0)
 
 func contact_time() -> float:
 	return T.ATTACK_HIT - (0.014 if world.hero_style == 0 else 0.0) + (0.031 if combo == 2 else 0.0)
@@ -225,9 +233,23 @@ func contact_time() -> float:
 # Drive the drawing from the same fixed clock as collision and hitstop.
 func pose_index(art: StringName) -> int:
 	match art:
+		&"tell":
+			var wind := T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP
+			if clock < wind*0.22:
+				return 0
+			return 2 if chosen_action in ["ram","echo","rain"] and clock > wind*0.55 else 1
+		&"hurt": return 1 if role != "hero" and clock > 0.14 else 0
+		&"down":
+			if role == "hero" or clock < 0.085 or altitude > 5.0:
+				return 0
+			return 2 if health > 0 and clock > T.KNOCKDOWN_TIME-0.095 else 1
+		&"jump": return 0 if lift > 90 else (1 if lift > -130 else 2)
+		&"sprint": return int(stride)%4
 		&"walk": return int(stride) % sprite.sprite_frames.get_frame_count(art)
 		&"idle": return int(clock*2.5) % sprite.sprite_frames.get_frame_count(art)
 		&"strike",&"strike2",&"strike3":
+			if role == "hero" and combo == 2 and clock > 0.25:
+				return 3
 			var contact := contact_time() if role == "hero" else 0.09
 			var hold := 0.095 if role == "hero" else (0.18 if role == "heavy" else (0.26 if chosen_action == "ram" else 0.12))
 			return 0 if not did_hit else (1 if clock < contact+hold else 2)
@@ -239,11 +261,13 @@ func pose_index(art: StringName) -> int:
 
 func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	var art: StringName = state
-	if state == "attack":
+	if state == "walk" and role == "hero" and absf(velocity.x) > T.SPEED*1.2:
+		art = &"sprint"
+	elif state == "attack":
 		art = ["strike", "strike2", "strike3"][combo]
 	elif state == "strike":
 		art = "strike3"
-	elif state in ["approach","retreat"]:
+	elif state in ["approach","retreat","flank"]:
 		art = "walk" if travel_speed > 6.0 else "idle"
 	elif state == "enter":
 		art = "jump" if altitude > 0 else ("walk" if travel_speed > 6.0 else "idle")
@@ -256,6 +280,12 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		sprite.frame = pose
 		last_pose = pose
 	var base_scale := art_scale()
+	var pivot := 96.0
+	if role == "hero":
+		var cell: int = REN_FRAMES[art][pose]-12
+		if cell >= 0:
+			base_scale *= 0.49
+			pivot = SOLES[cell]-256.0
 	var juice_y := 1.0
 	var juice_x := 1.0
 	var lean := 0.0
@@ -272,6 +302,10 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		var drive := (1.0-smoothstep(0.0,0.10,clock-contact_time())) if role == "hero" else (1.0-smoothstep(0.09,0.24,clock))
 		if not did_hit:
 			drive = -0.42
+		if role == "hero" and combo == 2 and state == "attack":
+			# Coil low, extend through contact, settle back into guard.
+			bob = 3.2*(1.0-smoothstep(0.0,contact_time(),clock)) - 2.0*sin(PI*clampf((clock-contact_time())/0.14,0,1))
+			weight *= 1.25 if world.hero_style == 1 else 1.1
 		lean = 4.0*weight*drive
 		juice_x = 1.0+0.055*weight*drive
 		juice_y = 1.0-0.035*weight*drive
@@ -294,7 +328,7 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		lean = signf(push.x if absf(push.x) > 1.0 else -facing)*6.0*fall
 		juice_y = (1.0 - 0.10*fall) * settle
 		bob = 1.6*fall
-	elif art == &"walk":
+	elif art in [&"walk",&"sprint"]:
 		var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
 		bob = -absf(sin(stride*PI))*1.8*pace
 		lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
@@ -331,7 +365,7 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	_smooth_lean = lerpf(_smooth_lean, lean, 1.0 - exp(-30.0*dt))
 	_smooth_bob = lerpf(_smooth_bob, bob, 1.0 - exp(-38.0*dt))
 	sprite.scale = Vector2(base_scale*_smooth_x*lane_scale,base_scale*_smooth_y*lane_scale)
-	sprite.position = Vector2(_smooth_lean*facing,-96.0*sprite.scale.y-altitude-elevation+_smooth_bob)
+	sprite.position = Vector2(_smooth_lean*facing,-pivot*sprite.scale.y-altitude-elevation+_smooth_bob)
 
 	sprite.flip_h = facing < 0
 	if sprite.animation != outline_key or sprite.frame != outline_frame:
@@ -340,7 +374,7 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		outline_sprite.texture = sprite.sprite_frames.get_frame_texture(sprite.animation,sprite.frame) if sprite.sprite_frames.has_animation(sprite.animation) else null
 	outline_sprite.flip_h = sprite.flip_h
 	# Project the current painted silhouette onto the ground plane.
-	outline_sprite.visible = world.quality > 0 or state == "dodge"
+	outline_sprite.visible = world.effective_quality > 0 or state == "dodge"
 	if state == "dodge":
 		outline_sprite.transform = Transform2D(0.0,sprite.scale*1.08,0.0,sprite.position-dodge_direction*8)
 		outline_sprite.modulate = Color(0.22,0.55,0.61,0.42)
@@ -348,10 +382,10 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		var slope := 0.47 if world.stage < 2 else -0.34
 		var y_axis := Vector2(slope,-0.27)*sprite.scale.y
 		var base := Vector2(sprite.position.x+altitude*slope*0.4,1.0-elevation)
-		outline_sprite.transform = Transform2D(Vector2(sprite.scale.x,0),y_axis,base-y_axis*96.0)
+		outline_sprite.transform = Transform2D(Vector2(sprite.scale.x,0),y_axis,base-y_axis*pivot)
 		outline_sprite.modulate = Color(0.075,0.06,0.14,0.28-minf(0.2,altitude*0.004))
-	if art == "walk":
-		if role == "hero" and sprite.frame != footmark and sprite.frame in [1,3] and velocity.length() > 35:
+	if art in [&"walk",&"sprint"]:
+		if role == "hero" and sprite.frame != footmark and sprite.frame in [0,2] and velocity.length() > 35:
 			world.footstep()
 		footmark = sprite.frame
 
@@ -381,31 +415,35 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	if role == "hero" and flash <= 0 and invulnerable > 0.12 and state != "down":
 		sprite.modulate.a = 0.69 + 0.31 * (0.5+0.5*cos(invulnerable*32))
 
-	var marked := state in ["tell","special"] or role == "boss" or display_health > 0
+	var marked := state in ["tell","special","strike","hurt"] or role in ["boss","runner","duelist"] or display_health > 0
 	if marked or was_marked or shadow_height != altitude+elevation:
 		queue_redraw()
 	shadow_height = altitude+elevation
 	was_marked = marked
-	if role == "heavy" and state == "tell" and clock > 0.16 and int(clock*16.0)%2 == 0:
-		world.heavy_warning(self,clock)
 
 func set_state(next: String) -> void:
-	if next == "attack":
-		attack_serial += 1
-	if state == "tell" and role == "heavy" and next != "strike":
-		heavy_windup = 0.0
+	dive_landing = next == "land" and state == "dive"
 	state = next
 	clock = 0
 	did_hit = false
 	unique_hits.clear()
 
+func queue_input(action: String) -> void:
+	queued_action = action
+	queue_time = 0.115
+	world.stats["queued_inputs"] = int(world.stats.get("queued_inputs", 0)) + 1
+
 func hero_action(action: String) -> void:
 	if state == "down":
 		return
+	# Keep late inputs through recovery, including the last frames of a finisher.
+	var late_attack := state == "attack" and clock >= T.ATTACK_TIME + (0.055 if combo == 2 else 0.0) - 0.095
+	if late_attack and (action in ["jump","shuriken"] or (combo == 2 and action == "attack")):
+		buffered = 0
+		queue_input(action)
+		return
 	if (state == "land" and action != "dodge") or (state == "hurt" and clock >= 0.15) or (state == "cast" and clock >= 0.10) or (state == "dodge" and clock >= T.DODGE_TIME-0.09) or (state == "special" and clock >= 0.34 and action in ["attack","dodge","jump"]):
-		queued_action = action
-		queue_time = 0.115
-		world.stats["queued_inputs"] = int(world.stats.get("queued_inputs", 0)) + 1
+		queue_input(action)
 		return
 	if state == "hurt":
 		return
@@ -429,7 +467,7 @@ func hero_action(action: String) -> void:
 			if state != "dive":
 				set_state("dive")
 				world.sound("dive")
-		elif state == "attack":
+		elif state == "attack" and combo < 2:
 			buffered = T.COMBO_QUEUE
 		elif state in ["idle","walk"]:
 			combo = 0
@@ -479,9 +517,8 @@ func hero_step(dt: float) -> void:
 		if clock >= start and not did_hit:
 			did_hit = true
 			world.slash(self, combo)
-		if did_hit and seen_attack_serial != attack_serial:
-			seen_attack_serial = attack_serial
-			world.strike(self, T.COMBO_REACH[combo] + (6.0 if world.hero_style == 1 and combo == 2 else 0.0), T.COMBO_LANE, (3 if world.hero_style == 1 else 2) if combo == 2 else 1, (96.0 if combo == 2 and world.hero_style == 1 else 82.0) if combo == 2 else 24.0, "finisher" if combo == 2 else "combo")
+		if did_hit and clock < start + 0.042:
+			world.strike(self, combo_reach(), T.COMBO_LANE, (3 if world.hero_style == 1 else 2) if combo == 2 else 1, (96.0 if combo == 2 and world.hero_style == 1 else 82.0) if combo == 2 else 24.0, "finisher" if combo == 2 else "combo")
 		if clock >= T.ATTACK_TIME + (0.055 if combo == 2 else 0.0):
 			if buffered > 0 and combo < 2:
 				combo += 1
@@ -502,7 +539,7 @@ func hero_step(dt: float) -> void:
 			set_state("idle")
 	elif state == "dodge":
 		target = dodge_direction*T.DODGE_SPEED
-		if int(clock*90.0)%4 == 0:
+		if floori(clock/0.065) > floori((clock-dt)/0.065):
 			world.dodge_trace(self)
 		if clock >= T.DODGE_TIME:
 			set_state("idle")
@@ -514,8 +551,9 @@ func hero_step(dt: float) -> void:
 		if clock > 0.19:
 			set_state("jump" if altitude > 0 else "idle")
 	elif state == "land":
-		target.x = facing*42.0*(1.0-minf(1.0,clock/0.10))
-		if clock > 0.10:
+		if dive_landing:
+			target.x = facing*42.0*(1.0-minf(1.0,clock/0.10))
+		if clock > (0.10 if dive_landing else 0.05):
 			set_state("idle")
 	elif state == "hurt":
 		target = Vector2.ZERO
@@ -549,7 +587,6 @@ func enemy_step(dt: float) -> void:
 			set_state("approach")
 	elif state == "tell":
 		var windup := T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP
-		heavy_windup = windup if role == "heavy" else 0.0
 		if chosen_action == "echo" and role == "boss" and clock >= 0.30 and not did_hit:
 			did_hit = true
 			world.echo_cue(self)
@@ -598,6 +635,11 @@ func enemy_step(dt: float) -> void:
 			else:
 				recovery = 0.58
 			set_state("retreat")
+	elif state == "flank":
+		# Commit to crossing, so the edge threshold cannot reverse the dodge.
+		target = Vector2(retreat*approach_speed*1.35,0)
+		if clock >= 1.05 or absf(delta.x) > 66:
+			set_state("approach")
 	elif state == "retreat":
 		if absf(delta.x) < 62 and clock < 0.23:
 			target.x = -facing*34
@@ -626,12 +668,25 @@ func enemy_step(dt: float) -> void:
 			target.x = signf(delta.x) * speed
 		elif ranged and absf(delta.x) < 46:
 			target.x = -facing * speed * 1.05
+		if role == "boss" and world.stage == 0 and phase%3 == 2:
+			reach = 49.0
+			if absf(delta.x) > reach-4.0:
+				target.x = facing*speed
 		# Heavy holds ground; duelist circles; runner commits.
 		if role == "heavy" and absf(delta.x) < reach + 10 and absf(delta.y) < lane + 6:
 			target.x *= 0.35
 		if role == "guard":
 			target.x = signf(delta.x) * clampf((absf(delta.x) - reach + 4.0) * 10.0, 0.0, speed)
 			target.y = signf(delta.y) * clampf((absf(delta.y) - lane + 4.0) * 9.0, 0.0, speed * 0.72)
+		# A pinned archer escapes along the free lane instead of backing into the wall.
+		if ranged and absf(delta.x) < 46 and (position.x-world.camera_x < 28 or position.x-world.camera_x > 612):
+			if absf(delta.y) < 19.0:
+				target = Vector2(0,1.0 if hero.position.y < 225 else -1.0)*speed
+			else:
+				# Pass the hero in the adjacent lane, then re-establish range.
+				retreat = 1.0 if position.x-world.camera_x < 28 else -1.0
+				set_state("flank")
+				target = Vector2(retreat,0)*speed
 		var shooting_space := not ranged or absf(delta.x) >= 32
 		if shooting_space and absf(delta.x) <= reach and absf(delta.y) <= lane and recovery == 0 and hero.health > 0 and absf(hero.elevation-elevation) < 22 and world.can_attack(self):
 			chosen_action = "shot" if ranged else "melee"
@@ -723,9 +778,35 @@ func receive(damage: int, knock: Vector2, airborne: bool = false) -> bool:
 	refresh_sprite()
 	return true
 
+# Cloth fixed to the neck, trailing the direction of movement.
+func draw_sash() -> void:
+	var size := sprite.scale.y / 0.36
+	var anchor := Vector2(sprite.position.x-5*facing*size, -altitude-elevation-51*size)
+	if state == "hurt":
+		anchor.y += 5*size
+	var pace := clampf(velocity.length()/135.0,0.0,1.0)
+	var ink := Color("#db6441") if role == "duelist" else Color("#80c8ae")
+	if role == "boss":
+		ink = [Color("#e9913a"),Color("#79cfcb"),Color("#95bcff"),Color("#cd82fe")][world.stage]
+	var flight: float = world.elapsed * 8.0 + position.y*0.04
+	for strand in range(2 if role == "boss" else 1):
+		var points := PackedVector2Array()
+		var shades := PackedColorArray()
+		for i in 9:
+			var t := i/8.0
+			var drop := (1.0-pace)*t*t*(16.0+strand*9)
+			var wave := sin(flight-5.4*t+strand)*t*5.0
+			var p := anchor+Vector2(-facing*t*(28+pace*18+strand*9),drop+wave-pace*t*7)*size
+			var w := (3.4-2.8*t)*size
+			points.append(p-Vector2(0,w))
+			points.insert(0,p+Vector2(0,w))
+			shades.append(ink.lightened(0.18*t))
+			shades.insert(0,ink.darkened(0.5))
+		draw_polygon(points,shades)
+
 func _draw() -> void:
-	if world and absf(position.x - world.camera_x) > 430.0:
-		return
+	if role in ["duelist","runner","boss"] and state != "down" and world.effective_quality > 0:
+		draw_sash()
 	var contact := 1.0 - minf((altitude+elevation) * 0.009, 0.62)
 	var width := (34.0 if role == "boss" else (24.0 if role == "heavy" else 19.0)) * contact
 	var shadow_y := -2-elevation
@@ -761,9 +842,16 @@ func _draw() -> void:
 	if role == "boss":
 		var aura := Color("#bf8de4") if eclipse_phase else (Color("#ff9b6e") if reinforced else Color("#ffd29b"))
 		var q: int = world.effective_quality
-		draw_circle(Vector2(0,-38),36+6*sin(clock*14.0),Color(aura,0.13))
-		if q > 0:
-			draw_arc(Vector2(0,-38),42+5*sin(clock*14.0),0,TAU,18 if q==1 else 26,Color(aura,0.35),1)
+		var center := Vector2(0,-altitude-elevation-52)
+		if q > 0 and state != "down":
+			draw_texture_rect(world.scenery.soft,Rect2(center-Vector2(65,65),Vector2(130,130)),false,Color(aura,0.35))
+			var radius := 41.0 + sin(world.elapsed*3.0)*2.0
+			var count: int = 3 + world.stage
+			for i in count:
+				var a: float = TAU*i/count + world.elapsed*0.38*boss_phase
+				draw_arc(center,radius,a,a+TAU*0.74/count,12,Color(aura,0.62),1.0,true)
+				var point := center + Vector2.from_angle(a)*radius
+				draw_line(point-Vector2.from_angle(a)*3,point+Vector2.from_angle(a)*3,aura,1.6,true)
 	if state == "tell":
 		var t := clampf(clock/(T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP),0,1)
 		var tell_col := Color(1,0.51,0.27)
@@ -775,6 +863,22 @@ func _draw() -> void:
 			tell_col = Color(1.0,0.32,0.24)
 		elif chosen_action == "shot":
 			tell_col = Color(1.0,0.80,0.45)
+		if role == "heavy" and chosen_action == "melee":
+			var tip := Vector2(29*facing,-elevation)
+			var step := Vector2(7*facing,0)
+			draw_line(Vector2.ZERO,tip,Color(tell_col,0.4+t*0.5),2,true)
+			draw_polyline(PackedVector2Array([tip-step+Vector2(0,-4),tip,tip-step+Vector2(0,4)]),Color("#fff1be"),2,true)
+		if chosen_action == "sweep":
+			var reach := Vector2(67,29) if role == "boss" else Vector2(39,17)
+			draw_set_transform(Vector2.ZERO,0,Vector2(1,reach.y/reach.x))
+			draw_circle(Vector2.ZERO,reach.x,Color(tell_col,0.08+0.08*t))
+			draw_arc(Vector2.ZERO,reach.x,-PI/2,TAU*t-PI/2,36,Color(tell_col,0.8),2.0,true)
+			draw_set_transform(Vector2.ZERO)
+		elif chosen_action == "shot" and role == "boss":
+			for dy in [-37,0,37]:
+				var start := Vector2(facing*17,-18-elevation)
+				var aim := clampf(world.hero.position.y-position.y,-24,24)*0.62
+				draw_line(start,start+Vector2(158*facing,dy+aim)*0.77,Color(tell_col,0.18+0.54*t),1.2,true)
 		var cue_y := -elevation-87.0*art_scale()/0.36
 		draw_arc(Vector2(0,cue_y),8,-PI*0.5,TAU*t-PI*0.5,20,tell_col,2.0,true)
 		draw_rect(Rect2(-1,cue_y-5,2,6),tell_col)

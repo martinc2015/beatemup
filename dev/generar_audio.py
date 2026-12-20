@@ -239,6 +239,15 @@ def effect(name, seconds, seed):
     t = frames(seconds)
     cut = band_noise(t, 660, 6800, seed)
     match name:
+        case "evade":
+            sound = whoosh(t, seed, 2400, -1) * 0.48 + chime(t, (83, 88), 0.043) * 0.64
+        case "streak":
+            sound = impact(t, 136, seed, 0.18) + metal(t, 1244, 22) * 0.35
+        case _ if name.startswith("seal_"):
+            cue = CUES["boss" + name[-1]]
+            degrees = (0, 2, 3, 5) if int(name[-1]) % 2 == 0 else (5, 3, 4, 0)
+            notes = [note_at(cue, degree) + 12 for degree in degrees]
+            sound = chime(t, notes, 15 / cue.bpm) + impact(t, hz(cue.root - 12), seed, 0.19)
         case "swing":
             sound = whoosh(t, seed, 1620) * 1.05 + metal(t, 1530, 51) * 0.18 + band_noise(t, 1200, 5200, seed+3) * np.exp(-t*70) * 0.12
         case "hit":
@@ -330,6 +339,12 @@ def main(output):
         "foot_0": 0.16, "foot_1": 0.18, "foot_2": 0.16, "foot_3": 0.18,
     }, skip_contacts=True)
     write_contacts(output)
+    write_accents(output)
+
+
+def write_accents(output):
+    effects = {"evade": 0.32, "streak": 0.22, **{f"seal_{i}": 0.78 for i in range(4)}}
+    write_effects(output, effects, seed_offset=177)
 
 
 def write_contacts(output):
@@ -348,10 +363,13 @@ def write_effects(output, effects, *, seed_offset=55, skip_contacts=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=AUDIO)
+    parser.add_argument("--accents-only", action="store_true")
     parser.add_argument("--contacts-only", action="store_true", help="Render only confirmed-hit effects.")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.contacts_only:
+    if args.accents_only:
+        write_accents(args.output)
+    elif args.contacts_only:
         write_contacts(args.output)
     else:
         main(args.output)

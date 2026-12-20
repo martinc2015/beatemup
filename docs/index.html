@@ -1,7 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 	<head>
 		<meta charset="utf-8">
+		<script>
+			const mobileEclipse = /android|iphone|ipod|ipad/i.test(navigator.userAgent) ||
+				(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+			if (mobileEclipse) {
+				document.documentElement.lang = "es-AR";
+				document.documentElement.translate = false;
+			}
+		</script>
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>Sombra del Eclipse</title>
 		<style>
@@ -89,6 +97,69 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+#status::before {
+	content: "";
+	width: clamp(3.5rem, 12vmin, 6rem);
+	aspect-ratio: 1;
+	margin: 0 0 1.7rem;
+	border-radius: 50%;
+	background: #0e1626;
+	box-shadow: inset -0.24rem -0.14rem #fece81, 0 0 1rem #ffab4c66, 0 0 3.8rem #ef8c3659;
+}
+#status-retry[hidden] {
+	display: none;
+}
+#status {
+	visibility: visible;
+	z-index: 1;
+	box-sizing: border-box;
+	padding: 1rem;
+	background: radial-gradient(ellipse at 50% 61%, #2a3a50 0%, #131c2d 56%, #0a1420 100%);
+}
+#status-brand {
+	display: block;
+	max-width: 22ch;
+	margin: 0 0 .55rem;
+	color: #ffdda2;
+	font: 800 clamp(1.3rem, 5.8vmin, 2.35rem)/1.14 ui-monospace, monospace;
+	letter-spacing: .035em;
+	text-shadow: 2px 3px #49354d;
+	text-align: center;
+	text-wrap: balance;
+}
+#status-caption {
+	display: block;
+	margin: 0;
+	color: #f4eff9;
+	font: 400 clamp(.87rem, 3.5vmin, 1rem)/1.4 system-ui, sans-serif;
+	text-align: center;
+}
+#status-progress {
+	position: static;
+	display: block;
+	width: min(78vw, 21rem);
+	height: .65rem;
+	margin: 1.25rem 0 0;
+	accent-color: #ecc58f;
+}
+#status-notice {
+	max-width: 29rem;
+	margin: 1rem 0;
+}
+#status-retry:not([hidden]) {
+	display: block;
+	padding: .55rem 1.3rem;
+	border: 1px solid #f7d7a0;
+	border-radius: .4rem;
+	background: #ecc58f;
+	color: #151f2c;
+	font: 750 1rem system-ui, sans-serif;
+	cursor: pointer;
+}
+#status[data-mode="notice"] #status-caption {
+	display: none;
+}
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -100,18 +171,21 @@ body {
 		</canvas>
 
 		<noscript>
-			Your browser does not support JavaScript.
+			Activá JavaScript para jugar.
 		</noscript>
 
 		<div id="status">
 			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
+			<p id="status-brand">SOMBRA DEL ECLIPSE</p>
+			<p id="status-caption" role="status">Cargando el juego…</p>
+			<progress id="status-progress" aria-label="Progreso de carga"></progress>
 			<div id="status-notice"></div>
+			<button type="button" id="status-retry" hidden>Reintentar</button>
 		</div>
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":37813704,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"mainPack":"index.pck?release=eclipse80","fileSizes":{"index.pck?release=eclipse80":39251656,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -133,6 +207,7 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
+		statusOverlay.dataset.mode = mode;
 		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
@@ -151,13 +226,20 @@ const engine = new Engine(GODOT_CONFIG);
 
 	function displayFailureNotice(err) {
 		console.error(err);
-		if (err instanceof Error) {
+		if (mobileEclipse) {
+			setStatusNotice(Engine.getMissingFeatures({threads: GODOT_THREADS_ENABLED}).length
+				? "Este navegador no puede abrir el juego. Probá en Chrome o Safari actualizado."
+				: "No se pudo cargar el juego. Revisá la conexión y reintentá.");
+		} else if (err instanceof Error) {
 			setStatusNotice(err.message);
 		} else if (typeof err === 'string') {
 			setStatusNotice(err);
 		} else {
-			setStatusNotice('An unknown error occurred.');
+			setStatusNotice("No se pudo abrir el juego.");
 		}
+		const retry = document.getElementById("status-retry");
+		retry.hidden = false;
+		retry.addEventListener("click", () => location.reload(), {once: true});
 		setStatusMode('notice');
 		initializing = false;
 	}
@@ -194,22 +276,31 @@ const engine = new Engine(GODOT_CONFIG);
 			});
 		} else {
 			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			const missingMsg = 'Error\nFaltan funciones necesarias para ejecutar el juego en este navegador.\n';
 			displayFailureNotice(missingMsg + missing.join('\n'));
 		}
 	} else {
 		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
+		const onProgress = function (current, total) {
+			if (!initializing) return;
+			if (current > 0 && total > 0) {
+				statusProgress.max = total;
+				statusProgress.value = current;
+				if (current >= total) {
+					document.getElementById("status-caption").textContent = "Preparando el juego…";
 				}
-			},
-		}).then(() => {
+			} else {
+				statusProgress.removeAttribute('value');
+				statusProgress.removeAttribute('max');
+			}
+		};
+		const describeMobile = text => {
+			document.getElementById("status-caption").textContent = text;
+		};
+		const loading = mobileEclipse
+			? import("./mobile-loader.js?v=3").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile, "mobile-v80.delta"))
+			: engine.startGame({onProgress});
+		loading.then(() => {
 			setStatusMode('hidden');
 		}, displayFailureNotice);
 	}
@@ -217,4 +308,3 @@ const engine = new Engine(GODOT_CONFIG);
 		</script>
 	</body>
 </html>
-
