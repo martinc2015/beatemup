@@ -1,7 +1,7 @@
 {
-  "iterations_total": 10,
-  "dev_done": 10,
-  "qa_done": 10,
+  "iterations_total": 12,
+  "dev_done": 12,
+  "qa_done": 12,
   "history": [
     {
       "i": 1,
@@ -82,8 +82,24 @@
       "dev": "combat tuning const DODGE_COOLDOWN = 0.51 -> const DODGE_COOLDOWN = 0.50",
       "qa": "qa combat code=0 problems=[] | compile=0",
       "ts": "2026-12-20T13:40:03"
+    },
+    {
+      "i": 11,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics from-baseline sky_3.png c=1.05 s=1.03 sh=1.04",
+      "qa": "qa jump code=0 problems=[]",
+      "ts": "2026-12-20T13:42:55"
+    },
+    {
+      "i": 12,
+      "area": "graphics",
+      "ok": true,
+      "dev": "graphics from-baseline vignette.png c=1.02 s=1.01 sh=1.02",
+      "qa": "qa boss1 code=0 problems=[]",
+      "ts": "2026-12-20T13:43:39"
     }
   ],
   "started_at": "2026-12-20T13:31:41",
-  "last": "2026-12-20T13:40:03"
+  "last": "2026-12-20T13:43:39"
 }
