@@ -122,3 +122,9 @@ ocapture. Además se refresca hero local tras prepare_stage() en fase B. Resulta
 - **Contenido:** oleadas ajustadas para más variedad (duelist/heavy/ranger extra en oleadas tardías; sin cambiar identidad de sectores).
 - **Supervisor autónomo:** dev/supervisor.ps1 ejecuta lotes de ciclo y registra log (reanudable, sin tocar otros procesos).
 - **Regresión post-cambios:** combat,jump,boss1,campaign,regenterain = 5/5 PASS.
+
+## 26 — Supervisor/loop autónomo (Codex, 2026-12-20)
+
+- Creados: dev/loop_worker.py (iteraciones reales: retoque procedural de assets gráficos, regeneración audio, ajustes de contenido/combate + QA Godot + contador/checkpoint en dev/loop_state.json), dev/dashboard_server.py (dashboard local http://127.0.0.1:8765), dev/loop_supervisor.ps1 (ventana 3h, lock, reanudación, evita solapamiento, intenta pase OpenCode cada 10 iteraciones con timeout), INICIAR_LOOP.cmd, DETENER_LOOP.cmd.
+- Prueba real: supervisor iniciado (PID registrado en log) y dashboard activo; iteraciones reales registradas (estado en dev/loop_state.json, log en evidencias/ninjas/loop/supervisor.log).
+- Seguridad: lock dev/loop.lock, parada por dev/STOP_LOOP, sin matar otros procesos, sin fullscreen benchmark, sin tocar ChessOpus.
