@@ -423,7 +423,7 @@ func hero_step(dt: float) -> void:
 			world.slash(self, combo)
 		if did_hit and seen_attack_serial != attack_serial:
 			seen_attack_serial = attack_serial
-			world.strike(self, T.COMBO_REACH[combo] + (6.0 if world.hero_style == 1 and combo == 2 else 0.0), T.COMBO_LANE, (3 if world.hero_style == 1 else 2) if combo == 2 else 1, (88.0 if combo == 2 and world.hero_style == 1 else 73.0) if combo == 2 else 22.0, "finisher" if combo == 2 else "combo")
+			world.strike(self, T.COMBO_REACH[combo] + (6.0 if world.hero_style == 1 and combo == 2 else 0.0), T.COMBO_LANE, (3 if world.hero_style == 1 else 2) if combo == 2 else 1, (96.0 if combo == 2 and world.hero_style == 1 else 82.0) if combo == 2 else 24.0, "finisher" if combo == 2 else "combo")
 		if clock >= T.ATTACK_TIME + (0.055 if combo == 2 else 0.0):
 			if buffered > 0 and combo < 2:
 				combo += 1
@@ -503,6 +503,8 @@ func enemy_step(dt: float) -> void:
 	elif state == "strike":
 		if chosen_action == "ram" and clock < 0.36:
 			target.x = facing * (177 if role == "boss" else 161)
+		elif role == "duelist" and clock < 0.18:
+			target.x = facing * 92.0
 		if clock > 0.09 and (not did_hit or (chosen_action == "ram" and clock < 0.36)):
 			if not did_hit and chosen_action == "shot":
 				world.fire(self)
@@ -515,6 +517,9 @@ func enemy_step(dt: float) -> void:
 			elif not did_hit and chosen_action == "sweep":
 				world.slash(self,3)
 				world.strike(self,67 if role == "boss" else 39,29 if role == "boss" else 17,2 if role == "boss" else 1,87,"enemy_sweep")
+				if role == "heavy":
+					world.particles(position + Vector2(facing*24, 0), Color("#d8a06a"), 12)
+					world.visuals.append({"p":position + Vector2(facing*24, -6), "life":0.22, "max":0.22, "type":"blast"})
 			elif chosen_action in ["ram","melee"]:
 				var ram_lane := 18.0 if (role == "boss" and chosen_action == "ram") else (16.0 if role == "boss" else 11.0)
 				world.strike(self, 55 if role == "boss" else 29, ram_lane, 2 if role == "boss" else 1, 72, "enemy")
@@ -525,7 +530,14 @@ func enemy_step(dt: float) -> void:
 				boss_recover *= 0.82
 			elif boss_phase == 2:
 				boss_recover *= 0.92
-			recovery = boss_recover if role == "boss" else 0.58
+			if role == "boss":
+				recovery = boss_recover
+			elif role == "ranger":
+				recovery = 0.42
+			elif role == "runner":
+				recovery = 0.48
+			else:
+				recovery = 0.58
 			set_state("retreat")
 	elif state == "retreat":
 		if absf(delta.x) < 62 and clock < 0.23:

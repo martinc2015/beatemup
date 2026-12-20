@@ -34,14 +34,14 @@ IN = (0, 1, 5, 7, 8)
 YO = (0, 2, 5, 7, 9)
 CUES = {
     "menu": Cue(86, 52, HIRAJOSHI, (0, 3, 4, 0), (0, 1, 3, 2, 1, 0, -1, 0), 0.35),
-    "stage0": Cue(111, 50, YO, (0, 2, -1, 3), (0, 2, 3, 4, 3, 2, 0, 1), 0.67),
-    "stage1": Cue(94, 48, IN, (0, 2, -1, 0), (3, 4, 3, 1, 0, 2, 1, 0), 0.44),
-    "stage2": Cue(126, 53, HIRAJOSHI, (0, -1, 2, 3), (3, 5, 4, 1, 3, 2, 1, 0), 0.8, "shamisen"),
-    "stage3": Cue(104, 49, IN, (0, 3, 1, 0), (0, 1, 3, 4, 5, 3, 1, 0), 0.7),
-    "boss0": Cue(126, 48, HIRAJOSHI, (0, -1, 0, 3), (0, 0, 2, 1, 3, 2, 1, 0), 0.9, "shamisen"),
-    "boss1": Cue(118, 46, IN, (0, 1, -1, 3), (0, 1, 0, 3, 2, 1, 3, 4), 0.82),
-    "boss2": Cue(136, 51, HIRAJOSHI, (0, -1, 3, 2), (0, 2, 0, 4, 5, 3, 2, 1), 0.94, "shamisen"),
-    "boss3": Cue(140, 47, IN, (0, 3, 1, -1), (0, 3, 1, 0, 5, 4, 1, 0), 1.0),
+    "stage0": Cue(112, 50, YO, (0, 2, -1, 3), (0, 2, 4, 5, 4, 2, 0, 1), 0.67),          # puerto: abierto, aventurero
+    "stage1": Cue(96, 48, IN, (0, 2, -1, 0), (3, 4, 3, 1, 0, 2, 1, 0), 0.46),           # bosque: tenso, ritual
+    "stage2": Cue(128, 53, HIRAJOSHI, (0, -1, 2, 3), (3, 5, 4, 1, 3, 2, 1, 0), 0.84, "shamisen"), # tormenta: urgente
+    "stage3": Cue(108, 47, IN, (0, 3, 1, -1), (0, 1, 3, 5, 6, 4, 1, 0), 0.74),           # santuario: místico
+    "boss0": Cue(128, 48, HIRAJOSHI, (0, -1, 0, 3), (0, 0, 2, 1, 3, 2, 1, 0), 0.92, "shamisen"), # Bronce: marcial
+    "boss1": Cue(120, 45, IN, (0, 1, -1, 3), (0, 1, 0, 3, 2, 1, 4, 5), 0.84),           # Sombra: acecho
+    "boss2": Cue(138, 51, HIRAJOSHI, (0, -1, 3, 2), (0, 2, 0, 4, 5, 3, 2, 1), 0.96, "shamisen"), # Mujin: frenético
+    "boss3": Cue(142, 46, IN, (0, 3, 1, -1), (0, 3, 1, 0, 5, 6, 4, 1), 1.0),             # Regente: final
     "over": Cue(76, 48, IN, (0, 1, -1, 0), (4, 3, 1, 0, 2, 1, 0, -1), 0.05),
     "win": Cue(100, 55, YO, (0, 2, 3, 0), (0, 2, 3, 5, 4, 3, 2, 0), 0.53),
 }
@@ -135,12 +135,23 @@ def score(name, cue):
         root = cue.chords[(local // 2 + (section // 2 if section not in (0, 7) else 0)) % 4]
         intensity = cue.energy * (0.58, 0.85, 0.74, 0.45, 0.94, 0.67, 1, 0.71)[section]
         turnaround = local in (3, 7)
+        # Low drone / bass pulse (differentiates mood per track)
+        if local % 2 == 0:
+            play("taiko", root, beat0, 2.6, 0.10 + 0.06*intensity, 0.0, -36)
+        if section in (2,4,6) and local % 2 == 1:
+            play("koto", root, beat0 + 0.0, 0.9, 0.12, -0.1, -12)
         if local % 2 == 0 or section in (1, 4, 6):
             play("koto", root, beat0, 2.8, 0.36, -0.29, -12)
         pattern = (0.5, 1.5, 2.75, 3.5) if section in (1, 2, 4, 6) else (0.75, 2.5)
         for step, offset in enumerate(pattern):
             degree = root + (3, 5, 2, 4)[(step + local) % 4]
             play("koto", degree, beat0 + offset, 1.55, 0.39 if step == 0 else 0.31, -0.36, 12)
+        # Counter-arpeggio for richer harmony
+        if section in (1,2,4,5,6):
+            arp = (0.0, 1.0, 2.0, 3.0) if cue.energy > 0.7 else (0.0, 2.0)
+            for ai, offset in enumerate(arp):
+                deg = root + (0,2,4,5)[(ai + local) % 4]
+                play("flute" if ai % 2 else "koto", deg, beat0 + offset + 0.25, 0.35, 0.10 + 0.03*intensity, 0.32, 0)
         if cue.energy > 0.45 and section in (1, 2, 4, 6):
             for offset in (1.25, 2.25, 3.25):
                 play("shamisen", root + (2 if offset == 2.25 else 0), beat0 + offset, 0.42, 0.18, 0.35)
@@ -153,17 +164,29 @@ def score(name, cue):
             for index, (offset, length) in enumerate(phrase):
                 degree = cue.motif[(motif + index) % len(cue.motif)] + transpose
                 play(lead, degree, beat0 + offset, length, 0.50 if lead == "flute" else 0.45, 0.19, 12)
+            # Answer phrase (call/response) for boss/high energy
+            if cue.energy > 0.75 and section in (2,4,6) and local % 2 == 1:
+                for index, (offset, length) in enumerate(((0.5,0.25),(1.0,0.25),(1.5,0.5))):
+                    degree = cue.motif[(motif + 3 - index) % len(cue.motif)] + transpose
+                    play("shamisen", degree, beat0 + offset, length, 0.22, -0.18, 12)
         elif local == 7:
             play("flute", 0 if section == 7 else 2, beat0 + 0.3, 2.18, 0.48, 0.18, 12)
         if intensity > 0.13:
             hits = [0.0, 2.5] if intensity > 0.43 else [0.0]
             if turnaround and intensity > 0.45:
                 hits += [3.0, 3.5]
+            # extra fill at end of sections
+            if local == 7 and section in (1,3,5):
+                hits += [3.75]
             for hit in hits:
                 play("taiko", 0, beat0 + hit, 1.35, (0.65 if hit == 0 else 0.40) * intensity, -0.07, -24)
             if intensity > 0.39:
                 for hit in (1.0, 2.0, 3.25):
                     play("rim", 3, beat0 + hit, 0.52, 0.21 * intensity, 0.35, -12)
+            # fast percussion on boss climaxes
+            if cue.energy > 0.8 and section in (4,6) and local >= 6:
+                for hit in (0.5,1.5,2.5,3.5):
+                    play("rim", 5, beat0 + hit, 0.18, 0.10*intensity, 0.25, -12)
     room = np.roll(mix[:, ::-1], round(0.037 * RATE), axis=0) * 0.13
     room += np.roll(mix, round(0.071 * RATE), axis=0) * 0.10
     room += np.roll(mix[:, ::-1], round(0.132 * RATE), axis=0) * 0.07
@@ -254,11 +277,11 @@ def effect(name, seconds, seed):
             growl = np.sin(bend(t, 74, 42, 18)) * np.exp(-t * 6.5)
             sound = drum(t, 58, False, seed) + 0.41 * chime(t, (49, 48), 0.18) + 0.22 * growl
         case "menu":
-            sound = impact(t, 170, seed, 0.18) * 0.40 + chime(t, (69,), 0) * 0.34
+            sound = impact(t, 170, seed, 0.18) * 0.40 + chime(t, (69, 76), 0.04) * 0.28
         case "pickup":
-            sound = chime(t, (69, 74, 76), 0.066)
+            sound = chime(t, (69, 74, 76, 81), 0.055) + whoosh(t, seed, 900) * 0.08
         case "clear":
-            sound = chime(t, (62, 69, 74, 78), 0.104) * 0.76
+            sound = chime(t, (62, 69, 74, 78, 81), 0.096) * 0.76 + np.sin(bend(t,220,440,10))*np.exp(-t*4)*0.08
         case _:
             index = int(name[-1]) if name.startswith("foot_") else 0
             sole = impact(t, (100, 82, 128, 73)[index], seed, 0.31)

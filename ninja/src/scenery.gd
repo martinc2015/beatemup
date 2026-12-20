@@ -89,6 +89,20 @@ func paint_floor() -> void:
 	# A soft contact band along the horizon anchors the walkable plane.
 	band(floor_layer,156,17,Color(INK[sector],0.26),Color(INK[sector],0))
 	band(floor_layer,258,62,Color(INK[sector],0),Color(INK[sector],0.36))
+	# Stage-specific ground marks.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1200 + sector
+	for i in range(55):
+		var px := rng.randf_range(0,length)
+		var py := rng.randf_range(172,292)
+		if sector == 2:
+			floor_layer.draw_line(Vector2(px,py), Vector2(px+ rng.randf_range(20,60), py), Color("#b9d7ff",0.06), 1.0)
+		elif sector == 1:
+			floor_layer.draw_line(Vector2(px,py), Vector2(px+2,py- rng.randf_range(4,10)), Color("#7ea06a",0.10), 1.0)
+		elif sector == 3:
+			floor_layer.draw_rect(Rect2(px,py, rng.randf_range(8,18), 1.0), Color("#d8c9b8",0.05))
+		else:
+			floor_layer.draw_rect(Rect2(px,py, rng.randf_range(6,14), 1.0), Color("#d8c09a",0.04))
 
 func band(layer: Node2D, y: float, h: float, a: Color, b: Color) -> void:
 	layer.draw_polygon(PackedVector2Array([Vector2(-6,y),Vector2(length+6,y),
@@ -98,6 +112,15 @@ func paint_light() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 491+sector
 	var warm: Color = GLOW[sector]
+	# Stage-specific celestial glow.
+	if sector == 0:
+		light_layer.draw_texture_rect(soft,Rect2(760,10,220,140),false,Color("#ffcc88",0.18))
+	elif sector == 1:
+		light_layer.draw_texture_rect(soft,Rect2(520,-10,260,180),false,Color("#9adf9a",0.10))
+	elif sector == 2:
+		light_layer.draw_texture_rect(soft,Rect2(420,-20,320,180),false,Color("#8fb7ff",0.10))
+	else:
+		light_layer.draw_texture_rect(soft,Rect2(620,-10,260,180),false,Color("#d7b6ff",0.16))
 	var x := 102.0
 	while x < length+110:
 		var span := rng.randf_range(88,175)
@@ -114,6 +137,12 @@ func paint_light() -> void:
 				var w := rng.randf_range(3,21)
 				light_layer.draw_rect(Rect2(x+rng.randf_range(-16,17)-w/2,y,w,0.7),Color(warm,rng.randf_range(0.04,0.16)))
 		x += rng.randf_range(279,449)
+	# Low fog bands.
+	for i in range(6):
+		var fx := i * 520.0
+		var fy := 132.0 + (i % 3) * 10.0
+		var fc := Color("#c8d8d8",0.05) if sector != 1 else Color("#b7d0a8",0.05)
+		light_layer.draw_texture_rect(soft,Rect2(fx,fy,420,70),false,fc)
 
 func paint_near() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -142,8 +171,29 @@ func paint_near() -> void:
 					var col := Color("#b6422d") if i%4 else Color("#305063")
 					near.draw_colored_polygon(PackedVector2Array([p,p+Vector2(10,0),p+Vector2(8,16)]),col)
 					near.draw_line(p+Vector2(4,3),p+Vector2(8,3),Color("#e6a158"),1.2)
+					# hanging rope + small charm
+					if i % 6 == 2:
+						near.draw_line(p+Vector2(5,0), p+Vector2(5,24), Color("#8a6a4a"), 1.0)
+						near.draw_circle(p+Vector2(5,26), 2.2, Color("#d8b06a"))
 				elif sector == 2:
 					near.draw_line(p,p+Vector2(-3,8),Color("#37273e"),3)
+					# storm chains / wet banners
+					if i % 4 == 0:
+						near.draw_line(p+Vector2(-1,0), p+Vector2(-1,22), Color("#6a7088"), 1.0)
+						near.draw_colored_polygon(PackedVector2Array([p+Vector2(-6,10),p+Vector2(4,10),p+Vector2(2,28),p+Vector2(-4,28)]), Color("#3a4566",0.85))
+				elif sector == 3:
+					# shrine paper strips
+					if i % 4 == 2:
+						for k in range(3):
+							var px := p.x + k*5
+							near.draw_line(Vector2(px,p.y), Vector2(px,p.y+10+k%2*3), Color("#d8d2c8"), 1.0)
+							near.draw_rect(Rect2(px-1,p.y+10+k%2*3,3,6), Color("#efe8da"))
+		# stage-specific foreground accents
+		if sector == 1:
+			# faint hanging moss
+			for m in range(3):
+				var mp := Vector2(x + 60 + m*55, -6)
+				near.draw_line(mp, mp+Vector2(0, 14+m*3), Color("#5a6a3a",0.7), 1.0)
 		x += width
 
 func lamp(p: Vector2, ink: Color) -> void:

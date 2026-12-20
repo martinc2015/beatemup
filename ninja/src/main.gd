@@ -13,7 +13,7 @@ const WAVES = [
 	[["guard","guard"],["runner","guard","ranger"],["guard","duelist","ranger"],["heavy","duelist","boss"]],
 	[["runner","duelist","ranger"],["duelist","ranger","runner"],["heavy","duelist","guard"],["ranger","heavy","duelist","boss"]],
 	[["ranger","runner","guard"],["duelist","ranger","heavy","runner"],["heavy","ranger","duelist"],["runner","heavy","ranger","boss"]],
-	[["heavy","ranger","runner"],["heavy","ranger","duelist","guard"],["duelist","heavy","runner","ranger"],["heavy","duelist","ranger","boss"]]
+	[["heavy","ranger","runner"],["heavy","ranger","duelist","guard"],["duelist","heavy","runner","ranger"],["heavy","runner","duelist","ranger","boss"]]
 ]
 const BOSS_PATTERNS = [["ram","sweep","melee"],["echo","shot","pulse"],["shot","rain","ram"],["sweep","echo","rain","pulse","ram"]]
 const SOUND_NAMES = ["swing","jump","dive","hit","hit_heavy","hurt","down","warning","special","step","pickup","clear","menu","shot","dodge","clang","shuriken","guard","trap","boss"]

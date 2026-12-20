@@ -207,3 +207,53 @@ Iteraciones de QA/testing:
 18-20. Verificaciones de estado git/supervisor y validación de no-procesos-loop antes del cierre.
 
 Pendiente recomendado: benchmark fullscreen 1080p dedicado en máquina libre; pasada de arte/SFX con assets fuente de mayor resolución y captura comparativa por sector.
+
+## 29 — 30 iteraciones de desarrollo directo (Codex, 2026-12-20, desde 842e2cc)
+
+Sin supervisores/procesos autónomos. Capturas comparativas: evidencias/ninjas/beforecap/* (antes) vs evidencias/ninjas/aftercap/* (después) para coast/core/boss1/boss.
+
+### Gráfica/escenarios/animación (15)
+1. scenery.gd: cuerdas/amuletos colgantes en sector costa.
+2. scenery.gd: cadenas/banderas mojadas en sector tormenta.
+3. scenery.gd: tiras de papel de santuario (shide) en sector santuario.
+4. scenery.gd: musgo colgante en primer plano del bosque.
+5. scenery.gd: brillo celestial por etapa (cálido/bosque/tormenta/santuario).
+6. scenery.gd: bandas de niebla baja por etapa.
+7. scenery.gd: marcas de suelo por etapa (charcos/grietas/pasto/baldosas).
+8. Arte panorama costa (coast_panorama.webp) desde baseline: mástiles, luces de ventanas, bruma.
+9. Arte panorama bosque (orest_panorama.webp): siluetas de árboles y niebla verde.
+10. Arte panorama tormenta (storm_panorama.webp): cicatrices de relámpago y bruma de lluvia.
+11. Arte panorama santuario (sanctuary_panorama.webp): pilares/banderas/chispas místicas.
+12. Arte pisos (*_floor.webp) desde baseline: grietas/pasto/baldosas según etapa.
+13. Cielos (sky_0..3.png) con identidad por etapa (atardecer/ocaso verde/tormenta/estrellas santuario).
+14. Viñeta reforzada (ignette.png) para encuadre cinemático.
+15. VFX/legibilidad: atmósfera por etapa (polvo/brasas/lluvia/chispas), overlay fase jefe, anillo especial y estela de esquiva reforzados (iew.gd/main.gd).
+
+### Música original/SFX (10)
+16. Motor musical (generar_audio.py): drone/bajo pulsante por compás.
+17. Motor musical: contra-arpegio armónico.
+18. Motor musical: frase respuesta (call/response) en secciones de alta energía.
+19. Motor musical: fills de percusión y clímax rápido para jefes.
+20. Identidad musical: cues retocados por nivel/jefe (BPM/raíces/motivos distintos: costa aventurera, bosque ritual, tormenta urgente, santuario místico, jefes marcial/acecho/frenético/final).
+21. SFX swing rediseñado (whoosh+corte metálico+ruido).
+22. SFX shuriken rediseñado.
+23. SFX pickup enriquecido.
+24. SFX clear enriquecido.
+25. SFX menu enriquecido. Audio regenerado con python -B dev/generar_audio.py.
+
+### Enemigos/ataques/jugabilidad (5)
+26. Recuperación enemiga diferenciada por rol (ranger/runner más ágiles) (ighter.gd).
+27. Duelist embiste durante el golpe (ighter.gd).
+28. Heavy sweep genera blast de polvo/impacto (ighter.gd).
+29. Finisher del héroe con más peso/knockback (ighter.gd).
+30. Variedad de oleada final (+runner en stage 3) y props pueden dar vida si HP bajo (main.gd).
+
+### Pruebas (no cuentan como iteraciones)
+- godot --headless --path ninja --script ../dev/combate.gd -- --mute --no-save => COMBATE 19/19.
+- python -B dev/regresion.py combat jump relic hazard => 4/4 OK.
+- python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK (final).
+- Capturas comparativas generadas con dev/shinobi_lab.py (coast/core/boss1/boss) antes/después.
+
+### Pendientes
+- Benchmark fullscreen 1080p/120 dedicado en GPU objetivo (no ejecutado para no interferir).
+- Pasada adicional de sprites/frames fuente (requiere arte fuente mayor) y revisión auditiva humana en hardware real.
