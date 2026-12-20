@@ -51,11 +51,26 @@ while ((Get-Date) -lt $end) {
   }
   Start-Sleep -Seconds $SleepSeconds
 }
-# Final checks when time window ends
+# Final checks + build + publish when time window ends
 try {
   Add-Content $log "[$(Get-Date -Format o)] final checks"
   & python -B (Join-Path $root 'dev/regresion.py') combat jump boss1 regenterain campaign 2>&1 | Out-String | Add-Content $log
-} catch {}
+  $godot = "C:\Users\castr\AppData\Local\Temp\tortugas-godot\Godot_v4.7.2-stable_win64_console.exe"
+  if (Test-Path $godot) {
+    & $godot --headless --path (Join-Path $root 'ninja') --export-release "Windows x64" "../dist/Sombra del Eclipse.exe" 2>&1 | Out-String | Add-Content $log
+    & $godot --headless --path (Join-Path $root 'ninja') --export-release "Web" "../docs/index.html" 2>&1 | Out-String | Add-Content $log
+  }
+  Set-Location $root
+  & git add PROGRESO.md dev/loop_state.json ninja/src ninja/assets/scenery ninja/assets/audio docs/index.html docs/index.pck 2>&1 | Out-String | Add-Content $log
+  $st = & git status --short 2>&1 | Out-String
+  if ($st.Trim().Length -gt 0) {
+    & git commit -m "Loop autonómo: mejoras gráficas/audio/contenido y QA" 2>&1 | Out-String | Add-Content $log
+    & git push origin main 2>&1 | Out-String | Add-Content $log
+  } else {
+    Add-Content $log "[$(Get-Date -Format o)] no changes to commit"
+  }
+} catch { Add-Content $log "[$(Get-Date -Format o)] final error $_" }
 Remove-Item $lock -Force -ErrorAction SilentlyContinue
 Add-Content $log "[$(Get-Date -Format o)] supervisor end"
+
 
