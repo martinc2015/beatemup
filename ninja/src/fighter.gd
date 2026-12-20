@@ -311,12 +311,15 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 	outline_sprite.flip_h = sprite.flip_h
 	# Project the current painted silhouette onto the ground plane.
 	outline_sprite.visible = world.quality > 0 or state == "dodge"
+	var stage_tint: Color = [Color(1.0,0.98,0.94), Color(0.96,1.0,0.94), Color(0.94,0.97,1.05), Color(1.0,0.95,1.02)][clampi(world.stage,0,3)]
 	if flash > 0.0:
-		sprite.modulate = Color(1.8,1.8,1.8,1.0)
+		sprite.modulate = Color(1.9,1.9,1.9,1.0)
 	elif state == "down":
-		sprite.modulate = Color(0.85,0.85,0.9,1.0)
+		sprite.modulate = Color(0.82,0.82,0.9,1.0)
+	elif role != "hero":
+		sprite.modulate = stage_tint
 	else:
-		sprite.modulate = Color.WHITE
+		sprite.modulate = Color(1,1,1,1)
 	if state == "dodge":
 		outline_sprite.transform = Transform2D(0.0,sprite.scale*1.08,0.0,sprite.position-dodge_direction*8)
 		outline_sprite.modulate = Color(0.22,0.55,0.61,0.42)
@@ -690,12 +693,15 @@ func receive(damage: int, knock: Vector2, airborne: bool = false) -> bool:
 func _draw() -> void:
 	if world and absf(position.x - world.camera_x) > 430.0:
 		return
-	var contact := 1.0 - minf(altitude * 0.009, 0.57)
-	var width := (31.0 if role == "boss" else (23.0 if role == "heavy" else 19.0)) * contact
+	var contact := 1.0 - minf((altitude+elevation) * 0.009, 0.62)
+	var width := (34.0 if role == "boss" else (24.0 if role == "heavy" else 19.0)) * contact
+	var shadow_y := -2-elevation
 	if world.effective_quality == 0:
-		draw_rect(Rect2(-width,-2-elevation,width*2,4),Color(0.04,0.035,0.09,0.45*contact))
+		draw_rect(Rect2(-width,shadow_y,width*2,4),Color(0.04,0.035,0.09,0.42*contact))
 	else:
-		draw_texture_rect(world.scenery.soft,Rect2(-width*1.5,-5-elevation,width*3,12),false,Color(0.04,0.035,0.09,0.66*contact))
+		draw_texture_rect(world.scenery.soft,Rect2(-width*1.6,shadow_y-3,width*3.2,12),false,Color(0.04,0.035,0.09,0.62*contact))
+		if role == "boss":
+			draw_texture_rect(world.scenery.soft,Rect2(-width*2.1,shadow_y-5,width*4.2,16),false,Color(0.1,0.05,0.12,0.18*contact))
 	if display_health > 0:
 		var y := -elevation-altitude-76.0*art_scale()/0.36
 		var opacity := minf(1,display_health*5.0)
@@ -719,9 +725,11 @@ func _draw() -> void:
 		elif chosen_action == "shot":
 			tell_col = Color(1.0,0.80,0.45)
 		var cue_y := -elevation-87.0*art_scale()/0.36
-		draw_arc(Vector2(0,cue_y),7,-PI*0.5,TAU*t-PI*0.5,20,tell_col,1.6,true)
-		draw_rect(Rect2(-1,cue_y-4,2,5),tell_col)
+		draw_arc(Vector2(0,cue_y),8,-PI*0.5,TAU*t-PI*0.5,20,tell_col,2.0,true)
+		draw_rect(Rect2(-1,cue_y-5,2,6),tell_col)
 		draw_rect(Rect2(-1,cue_y+2,2,2),tell_col)
+		if role == "boss":
+			draw_arc(Vector2(0,-elevation), 28+8*t, 0, TAU, 24, Color(tell_col,0.18+0.12*t), 2.0)
 		if chosen_action == "shot" and role != "boss":
 			draw_line(Vector2(facing*10,-14),Vector2(facing*51,-14),Color(0.98,0.64,0.51,t*0.52),1)
 			draw_circle(Vector2(facing*11,-14),2,Color("#fff1be"))

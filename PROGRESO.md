@@ -441,3 +441,33 @@ inja/src/qa.gd (previo), docs/, PROGRESO.md.
 - Iteraciones completadas en este bloque: 4/60 (Bloque 1 en curso).
 - Validación: --quit-after 1 OK; egresion.py combat jump boss1 regenterain hazard campaign 6/6 OK.
 - Pendiente: continuar desde iteración 5 del Bloque 1 sin detenerse entre bloques.
+
+## 34 — Continuación Bloque 1/2 (Codex, 2026-12-20, desde b7dc118)
+
+### Iteraciones completadas (total 10/60)
+- 1. Squash/stretch salto/aterrizaje.
+- 2. Anticipación/follow-through de ataque.
+- 3. Flash de golpe/modulación daño-caída.
+- 4. Estela/eco de esquiva.
+- 5. Sombra/contacto por rol (boss más pesada, escala por altura) (ighter.gd).
+- 6. Telegraph de jefe más legible (arco suelo + cue más fuerte) (ighter.gd).
+- 8. Tinte por etapa en sprites enemigos (cohesión visual) (ighter.gd).
+- 9. Shader grade modernizado (contraste/nivel/niebla superior) (ssets/grade.gdshader).
+- 11. Siluetas lejanas de profundidad en cielo (scenery.gd).
+- 12. Niebla/haze por etapa reforzada (scenery.gd).
+
+### Pendientes exactos (continuar aquí, 50 restantes)
+- Bloque 1 faltan: 7 impacto direccional/spark, 10 capturas comparativas.
+- Bloque 2 (13-20): props animados por sector, profundidad/foreground, materiales de suelo, identidad por nivel, transiciones, iluminación local, detalles ambientales, capturas.
+- Bloque 3 (21-30): blend estados, walk/run/idle/hurt/death naturales, cancel windows, respuesta input, cámara look-ahead, hitstop selectivo, knockback, animaciones jefe, enemigos diferenciados, QA sensación.
+- Bloque 4 (31-40): HUD moderno, menú/title, pantalla sector/jefe, transición/pausa, jerarquía tipográfica, feedback combo/score, boss intro VFX, cámara impacto, opciones/mobile polish, capturas.
+- Bloque 5 (41-50): profiling CPU/GPU/web, reducir alloc/draw calls, batching/culling, física/IA/anim, carga recursos, 1% low web, pruebas 60/120, auto-quality tuning, benchmarks.
+- Bloque 6 (51-60): playtest integral, corregir arte pobre, corregir stutter/regresión, pulido por nivel, auditoría, benchmarks comparativos, build/export/push final.
+
+### Validación
+- godot --headless --path ninja --quit-after 1 => OK.
+- python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK.
+- Windows/web exportadas.
+
+### Nota
+Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocaron otros procesos.

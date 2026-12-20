@@ -17,18 +17,17 @@ void fragment() {
     float d = distance(uv * vec2(1.15, 1.5), vec2(0.575, 0.75));
     float vig = smoothstep(0.42, 1.08, d) * vignette_strength;
     vig *= 1.0 - smoothstep(0.80, 0.94, uv.y) * 0.72;
-    // subtle top/bottom cinematic bars feel via darkening edges
     float edge = smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
     float line = 0.5 + 0.5 * sin(uv.y * 360.0 * 3.14159);
-    float scan = mix(1.0, 0.92 + 0.08 * line, scanline);
+    float scan = mix(1.0, 0.93 + 0.07 * line, scanline);
     vec3 grade = tint * scan;
-    // warm center, cooler corners
-    grade *= mix(vec3(0.90, 0.93, 1.02), vec3(1.02, 0.99, 0.95), 1.0 - d * 0.45);
-    COLOR = vec4(vec3(0.02, 0.015, 0.05) * grade, vig * 0.74);
-    // danger pulse (boss/low hp) subtly reddens edges
+    grade *= mix(vec3(0.88, 0.93, 1.04), vec3(1.04, 1.0, 0.96), 1.0 - d * 0.45);
+    COLOR = vec4(vec3(0.015, 0.015, 0.04) * grade, vig * 0.72);
     COLOR.r += pulse * vig * 0.10;
     float g = hash(floor(uv * vec2(640.0, 360.0)) + floor(TIME * 24.0)) - 0.5;
     COLOR.rgb += vec3(g) * grain_amount * (1.0 - COLOR.a);
     COLOR.a += abs(g) * grain_amount;
     COLOR.rgb *= mix(1.0, edge, 0.08);
+    // subtle top haze for modern depth
+    COLOR.a += smoothstep(0.22, 0.0, uv.y) * 0.05;
 }

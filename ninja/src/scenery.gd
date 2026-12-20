@@ -75,6 +75,17 @@ func scroll(origin: Vector2) -> void:
 
 func paint_sky() -> void:
 	sky.draw_texture_rect(art[0],Rect2(-4,-3,art[3]+8,161),false)
+	# distant silhouettes for depth
+	var col := Color(0.05,0.06,0.10,0.28)
+	if sector == 0: col = Color(0.16,0.10,0.08,0.22)
+	if sector == 1: col = Color(0.05,0.10,0.06,0.25)
+	if sector == 2: col = Color(0.06,0.08,0.16,0.28)
+	if sector == 3: col = Color(0.12,0.07,0.16,0.24)
+	for i in range(18):
+		var x := i * 240.0
+		var h := 28.0 + fmod(i*37.0, 34.0)
+		var w := 180.0 + fmod(i*53.0, 80.0)
+		sky.draw_colored_polygon(PackedVector2Array([Vector2(x,150),Vector2(x+w*0.3,150-h),Vector2(x+w*0.7,150-h*0.6),Vector2(x+w,150)]), col)
 
 func paint_floor() -> void:
 	var x := -6.0
@@ -138,11 +149,16 @@ func paint_light() -> void:
 				light_layer.draw_rect(Rect2(x+rng.randf_range(-16,17)-w/2,y,w,0.7),Color(warm,rng.randf_range(0.04,0.16)))
 		x += rng.randf_range(279,449)
 	# Low fog bands.
-	for i in range(6):
-		var fx := i * 520.0
-		var fy := 132.0 + (i % 3) * 10.0
-		var fc := Color("#c8d8d8",0.05) if sector != 1 else Color("#b7d0a8",0.05)
-		light_layer.draw_texture_rect(soft,Rect2(fx,fy,420,70),false,fc)
+	for i in range(8):
+		var fx := i * 420.0
+		var fy := 126.0 + (i % 4) * 8.0
+		var fc := Color("#c8d8d8",0.06) if sector != 1 else Color("#b7d0a8",0.06)
+		if sector == 2: fc = Color("#9fb8e8",0.07)
+		if sector == 3: fc = Color("#d0b8e8",0.06)
+		light_layer.draw_texture_rect(soft,Rect2(fx,fy,460,78),false,fc)
+	# horizon depth haze
+	var haze := Color("#90a8c8",0.10) if sector == 2 else (Color("#c8a888",0.08) if sector == 0 else Color("#a8c0a0",0.07))
+	light_layer.draw_texture_rect(soft,Rect2(-20,108,length+40,70),false,haze)
 
 func paint_near() -> void:
 	var rng := RandomNumberGenerator.new()
