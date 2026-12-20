@@ -56,3 +56,16 @@ Recompilar Windows solo cuando corresponda a cambios del juego. Actualizar `docs
 ## Cierre
 
 Terminar cuando el código/documento afectado esté funcional, las pruebas realmente ejecutadas pasen, las mejoras sean comprobables, `PROGRESO.md` quede actualizado y los pendientes se indiquen. No terminar prematuramente tareas de varias iteraciones.
+
+
+## Skills obligatorias
+
+Antes de cada bloque de desarrollo (y cuando una tarea lo requiera), consultar skills en `.opencode/skills/`:
+
+- `modern-beatemup` (siempre para este proyecto)
+- `game-feel`, `game-visuals`, `create-game-assets`, `performance-optimization`
+- `godot-animation`, `godot-shaders`, `godot-2d-gameplay`, `godot-fundamentals`, `godot-ui`
+- `game-ai`, `audio-design`, `level-design`, `game-ui-ux`, `shader-programming`
+- `fx-craft`, `ui-craft`
+
+Registro/licencias: `.opencode/skills/NOTICE.md`. Aplicar sus t?cnicas en cambios reales (no solo instalarlas).

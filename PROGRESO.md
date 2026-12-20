@@ -419,3 +419,25 @@ inja/src/main.gd,
 inja/src/view.gd, 
 inja/src/fighter.gd, 
 inja/src/qa.gd (previo), docs/, PROGRESO.md.
+
+## 33 — Skills instaladas + inicio Bloque 1 (Codex, 2026-12-20, desde bc08fd3)
+
+### Skills instaladas en .opencode/skills/ (formato OpenCode, con referencias/auxiliares)
+- Desde awesome-gamedev-agent-skills (Apache-2.0): game-feel, create-game-assets, game-visuals, performance-optimization, game-ai, udio-design, level-design, game-ui-ux, shader-programming, godot-animation, godot-shaders.
+- Desde pbzona/godot-skills (MIT): godot-2d-gameplay, godot-fundamentals, godot-ui.
+- Desde twglhk/gamedev-agent-skills (MIT): x-craft, ui-craft.
+- Custom: modern-beatemup.
+- Licencias/atribución: .opencode/skills/NOTICE.md. AGENTS.md actualizado para consulta obligatoria por bloque.
+
+### Plan 60 iteraciones (pendiente completar)
+**Bloque 1 Calidad gráfica (10):** 1. squash/stretch salto/aterrizaje [HECHA]; 2. anticipación/follow-through de ataque [HECHA]; 3. flash de golpe/modulación daño [HECHA]; 4. estela de esquiva/eco [HECHA]; 5. mejor sombra/contacto por rol; 6. aura/telegraph jefe más legible; 7. impacto direccional/mejor spark; 8. paleta/material por stage en sprites; 9. shader grade/rim light más moderno; 10. captura comparativa + ajuste.
+**Bloque 2 Escenarios (10):** 11-20 parallax real, props animados por sector, profundidad atmosférica, suelo/materiales, fondos foreground/mid/back, identidad visual por nivel, transiciones de sector, detalles ambientales, iluminación local, capturas comparativas.
+**Bloque 3 Animaciones/fluidez (10):** 21-30 blend de estados, walk/run/idle/hurt/death más naturales, cancel windows justas, respuesta de input, cámara/look-ahead suave, hitstop/selectivo, knockback coherente, boss animations, enemigos diferenciados, QA de sensación.
+**Bloque 4 Presentación moderna (10):** 31-40 HUD moderno, menú/title, pantalla de sector/jefe, transición/pausa, tipografía/jerarquía, feedback de combo/score, VFX de boss intro, cámara de impacto, polish de opciones/mobile, capturas.
+**Bloque 5 Rendimiento (10):** 41-50 profiling CPU/GPU/web, reducir alloc/draw calls, batching/culling, física/IA/anim optimizadas, carga de recursos, 1% low web, pruebas 60/120, auto-quality tuning, benchmarks.
+**Bloque 6 Refinamiento integral (10):** 51-60 playtest integral, corregir arte pobre, corregir stutter/regresión, pulido final por nivel, auditoría, benchmarks comparativos, build/export/push.
+
+### Estado
+- Iteraciones completadas en este bloque: 4/60 (Bloque 1 en curso).
+- Validación: --quit-after 1 OK; egresion.py combat jump boss1 regenterain hazard campaign 6/6 OK.
+- Pendiente: continuar desde iteración 5 del Bloque 1 sin detenerse entre bloques.

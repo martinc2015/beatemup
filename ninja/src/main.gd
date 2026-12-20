@@ -1297,6 +1297,7 @@ func add_danger(point: Vector2, big: bool, kind: String = "fire") -> void:
 func dodge_trace(who) -> void:
 	var p: Vector2 = who.position-Vector2(0,13+who.elevation)
 	visuals.append({"p":p,"life":0.16,"max":0.16,"type":"dodge","face":who.facing})
+	visuals.append({"p":who.position-Vector2(0,2),"life":0.22,"max":0.22,"type":"echo","color":Color("#8fe8de")})
 
 func slash(who, combo: int) -> void:
 	var point: Vector2 = who.position - Vector2(0,(40 if who.role == "boss" else 30)+who.altitude+who.elevation)

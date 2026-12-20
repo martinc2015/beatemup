@@ -276,13 +276,30 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 		bob = -absf(sin(stride*PI))*1.8
 		lean += sin(stride*PI)*1.2
 		juice_x += 0.01
+		juice_y += 0.01 * absf(sin(stride*PI))
 	elif art == &"idle":
 		juice_y += sin(clock*4.1)*0.012
 		bob += sin(clock*2.2)*0.4
+		lean += sin(clock*1.7) * 0.3
 	if state == "dodge":
 		juice_x = 1.08
 		juice_y = 0.92
 		lean = 6.0
+	if state in ["strike","heavy"] and not did_hit:
+		juice_x = 0.96
+		juice_y = 1.04
+		lean = -2.5
+	elif state in ["strike","heavy"] and did_hit:
+		juice_x = 1.08
+		juice_y = 0.96
+		lean = 4.0
+	if elevation > 2.0:
+		juice_y = 1.0 + clampf(lift/420.0, -0.08, 0.12)
+		juice_x = 1.0 - clampf(lift/700.0, -0.05, 0.08)
+	elif state == "land":
+		juice_y = 0.88
+		juice_x = 1.14
+		bob = 1.5
 	var lane_scale := lerpf(0.84,1.14,clampf((position.y-158.0)/139.0,0.0,1.0))
 	sprite.scale = Vector2(base_scale*juice_x*lane_scale,base_scale*juice_y*lane_scale)
 	sprite.position = Vector2(lean*facing,-96.0*sprite.scale.y-altitude-elevation+bob)
@@ -294,6 +311,12 @@ func refresh_sprite(travel_speed: float = 0.0) -> void:
 	outline_sprite.flip_h = sprite.flip_h
 	# Project the current painted silhouette onto the ground plane.
 	outline_sprite.visible = world.quality > 0 or state == "dodge"
+	if flash > 0.0:
+		sprite.modulate = Color(1.8,1.8,1.8,1.0)
+	elif state == "down":
+		sprite.modulate = Color(0.85,0.85,0.9,1.0)
+	else:
+		sprite.modulate = Color.WHITE
 	if state == "dodge":
 		outline_sprite.transform = Transform2D(0.0,sprite.scale*1.08,0.0,sprite.position-dodge_direction*8)
 		outline_sprite.modulate = Color(0.22,0.55,0.61,0.42)
