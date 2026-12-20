@@ -12,11 +12,13 @@ const ATLAS_PATHS := {
 }
 static var _atlas_cache: Dictionary = {}
 const MOTION := preload("res://assets/scenery/ren_motion.png")
+const WALK_ATLAS := preload("res://assets/scenery/ren_walk_atlas.png")
+const RUN_ATLAS := preload("res://assets/scenery/ren_run_atlas.png")
 # Additional 512 px cells. Register each sole to the 352 px sheet's baseline.
 const SOLES := [470,444,472,444,437,433]
 const REN_FRAMES := {
-	"idle": [0, 1], "walk": [2, 3, 2, 3], "strike": [4, 5, 6],
-	"strike2": [6, 5, 1], "strike3": [4, 5, 6, 1], "sprint": [12,13,14,13], "jump": [16,7,15], "dive": [8],
+	"idle": [0, 1], "walk": [100,101,102,103,104,105,106,107,108,109], "strike": [4, 5, 6],
+	"strike2": [6, 5, 1], "strike3": [4, 5, 6, 1], "sprint": [200,201,202,203,204,205,206,207,208,209,210,211], "jump": [16,7,15], "dive": [8],
 	"hurt": [10], "down": [11], "tell": [4], "land": [15, 0],
 	"dodge": [15, 17, 15], "cast": [4, 5, 0], "special": [4, 5, 6, 0],
 }
@@ -153,13 +155,21 @@ func frames_for_skin() -> SpriteFrames:
 	for name in poses:
 		frames.add_animation(name)
 		frames.set_animation_speed(name, RATES.get(name, 7))
-		frames.set_animation_loop(name, name in ["idle", "walk", "tell"])
+		frames.set_animation_loop(name, name in ["walk", "sprint", "idle", "tell"])
 		for frame in poses[name]:
 			var region := AtlasTexture.new()
 			region.atlas = source
 			region.filter_clip = true
 			region.region = Rect2((frame % 4) * 352, floori(frame / 4.0) * 352, 352, 352) if atlas else Rect2(frame * 264, skin * 264, 264, 264)
-			if role == "hero" and frame >= 12:
+			if role == "hero" and frame >= 100 and frame < 200:
+				var cell: int = frame-100
+				region.atlas = WALK_ATLAS
+				region.region = Rect2((cell%5)*343, floori(cell/5.0)*458,343,458)
+			elif role == "hero" and frame >= 200:
+				var cell: int = frame-200
+				region.atlas = RUN_ATLAS
+				region.region = Rect2((cell%4)*362, floori(cell/4.0)*362,362,362)
+			elif role == "hero" and frame >= 12:
 				var cell: int = frame-12
 				region.atlas = MOTION
 				region.region = Rect2((cell%3)*512, floori(cell/3.0)*512,512,512)
@@ -220,7 +230,11 @@ func sim(dt: float) -> void:
 	position = corrected
 	elevation = move_toward(elevation,world.height_at(position),122*dt)
 	if state in ["walk","approach","retreat","flank","enter"] and travel_speed > 6.0:
-		stride = fposmod(stride+travel_speed*dt/(15.0 if role == "hero" else 9.0),4.0)
+		var sprinting := role == "hero" and absf(velocity.x) > T.SPEED*1.2
+		var cycle_frames := 12.0 if sprinting else (10.0 if state == "walk" else 4.0)
+		var cell_height := 458.0 if cycle_frames == 10.0 else (362.0 if cycle_frames == 12.0 else 352.0)
+		var rendered_height := cell_height * art_scale() * (352.0 / 458.0 if cycle_frames == 10.0 else (352.0 / 362.0 if cycle_frames == 12.0 else 1.0)) * 0.49
+		stride = fposmod(stride + travel_speed * dt * cycle_frames / maxf(1.0, rendered_height), cycle_frames)
 	if role == "hero" or absf(position.x - world.camera_x) < 520.0 or state in ["tell","strike","hurt","down"]:
 		refresh_sprite(travel_speed, dt)
 
@@ -244,7 +258,7 @@ func pose_index(art: StringName) -> int:
 				return 0
 			return 2 if health > 0 and clock > T.KNOCKDOWN_TIME-0.095 else 1
 		&"jump": return 0 if lift > 90 else (1 if lift > -130 else 2)
-		&"sprint": return int(stride)%4
+		&"sprint": return int(stride)%12
 		&"walk": return int(stride) % sprite.sprite_frames.get_frame_count(art)
 		&"idle": return int(clock*2.5) % sprite.sprite_frames.get_frame_count(art)
 		&"strike",&"strike2",&"strike3":
@@ -282,10 +296,18 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	var base_scale := art_scale()
 	var pivot := 96.0
 	if role == "hero":
-		var cell: int = REN_FRAMES[art][pose]-12
-		if cell >= 0:
-			base_scale *= 0.49
-			pivot = SOLES[cell]-256.0
+		var frame_id: int = REN_FRAMES[art][pose]
+		if frame_id >= 100 and frame_id < 200:
+			base_scale *= 352.0 / 458.0 * 0.49
+			pivot = 452.0
+		elif frame_id >= 200:
+			base_scale *= 352.0 / 362.0 * 0.49
+			pivot = 356.0
+		else:
+			var cell: int = frame_id-12
+			if cell >= 0:
+				base_scale *= 0.49
+				pivot = SOLES[cell]-256.0
 	var juice_y := 1.0
 	var juice_x := 1.0
 	var lean := 0.0
@@ -329,11 +351,12 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		juice_y = (1.0 - 0.10*fall) * settle
 		bob = 1.6*fall
 	elif art in [&"walk",&"sprint"]:
-		var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
-		bob = -absf(sin(stride*PI))*1.8*pace
-		lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
-		juice_x += 0.01
-		juice_y += 0.01 * absf(sin(stride*PI))
+		if role != "hero":
+			var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
+			bob = -absf(sin(stride*PI))*1.8*pace
+			lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
+			juice_x += 0.01
+			juice_y += 0.01 * absf(sin(stride*PI))
 	elif art == &"idle":
 		juice_y += sin(clock*4.1)*0.012
 		bob += sin(clock*2.2)*0.4

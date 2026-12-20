@@ -185,7 +185,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"mainPack":"index.pck?release=eclipse80","fileSizes":{"index.pck?release=eclipse80":39251656,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"mainPack":"index.pck?release=eclipse81","fileSizes":{"index.pck?release=eclipse81":45660360,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -298,7 +298,7 @@ const engine = new Engine(GODOT_CONFIG);
 			document.getElementById("status-caption").textContent = text;
 		};
 		const loading = mobileEclipse
-			? import("./mobile-loader.js?v=3").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile, "mobile-v80.delta"))
+			? import("./mobile-loader.js?v=3").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile, "mobile-v81.delta"))
 			: engine.startGame({onProgress});
 		loading.then(() => {
 			setStatusMode('hidden');

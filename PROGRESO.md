@@ -613,3 +613,13 @@ El arquero del santuario oscilaba durante la salida lateral, reparado con una ma
 - Export Windows 148 520 152 bytes, prueba shinobi_smoke con mensajes dirigidos a la ventana, opciones, pausa, controles, pantalla completa y salida 0. SHA-256 de dist verificado `8f462cd147cb1710cfa5097c736a0a43dac6e3da091a7754344cd37a7d4a9f67`. El EXE permanece local según el flujo del repositorio.
 - Web PCK 39 251 656 bytes. Ajuste exclusivo móvil posterior a la base, controles translúcidos al cruzar Ren y panel vertical centrado, delta de 57 726 bytes. Corregido aviso tardío al desaparecer la pantalla de carga. Edge local vía dev/web_smoke.py en escritorio y emulación vertical/horizontal, sin errores de consola. RAF del navegador 119,73 Hz en 12 s, sin equivalencia directa con los FPS renderizados.
 - Pendiente probar en un teléfono físico, un equipo modesto y evaluar la sensación de juego manualmente con sonido. Se usaron pruebas automatizadas y capturas, sin supervisores.
+
+
+## 41 ? Cierre de animaciones Ren desde 9c9e5ca (2026-12-20)
+
+- Integrados `ren_walk_atlas.png` (10 poses, 5?2) y `ren_run_atlas.png` (12 poses, 4?3) en `fighter.gd`; se conservaron las l?minas previas. La fase de marcha avanza con la distancia realmente recorrida y las celdas nuevas anclan los pies al suelo. Se quit? el bob/lean del sprite completo durante estos ciclos para evitar deslizamiento aparente.
+- Revisi?n visual en juego con `shinobi_lab.py run ren_walk left combat --seconds 8 --scale 1 --res 960x540`: sin errores, 4 combos/2 bajas y capturas/MP4 en `evidencias/ninjas/ren_walk/left/`. Captura representativa `juego_0522.png`.
+- Godot 4.7.2 `--check-only --script res://src/fighter.gd` OK. `combate.gd`: 29/29. `regresion.py combat jump`: ambos estilos OK (964/937 y 791/673); no se modific? l?gica de combate.
+- Smoke Windows del ejecutable exportado: salida 0, men?, combate, pausa/opciones y pantalla completa verificados; 154 928 856 bytes. Export Web Godot 4.7.2: PCK 45 660 360 bytes. `web_smoke.py`: escritorio y m?vil OK; RAF 119,81 Hz, p99 11,30 ms (medida del navegador, no FPS de render del juego). Delta m?vil v81 85 bytes porque el PCK nuevo ya es la base com?n; conserva el loader y el HTML m?vil.
+- Evidencias web: `evidencias/ninjas/rev80/web/`; smoke Windows: `evidencias/ninjas/ren_anim/smoke/`.
+- Pendiente al checkpoint: commit y push seguro de fighter, atlas, versi?n web y este registro.
