@@ -622,4 +622,4 @@ El arquero del santuario oscilaba durante la salida lateral, reparado con una ma
 - Godot 4.7.2 `--check-only --script res://src/fighter.gd` OK. `combate.gd`: 29/29. `regresion.py combat jump`: ambos estilos OK (964/937 y 791/673); no se modific? l?gica de combate.
 - Smoke Windows del ejecutable exportado: salida 0, men?, combate, pausa/opciones y pantalla completa verificados; 154 928 856 bytes. Export Web Godot 4.7.2: PCK 45 660 360 bytes. `web_smoke.py`: escritorio y m?vil OK; RAF 119,81 Hz, p99 11,30 ms (medida del navegador, no FPS de render del juego). Delta m?vil v81 85 bytes porque el PCK nuevo ya es la base com?n; conserva el loader y el HTML m?vil.
 - Evidencias web: `evidencias/ninjas/rev80/web/`; smoke Windows: `evidencias/ninjas/ren_anim/smoke/`.
-- Pendiente al checkpoint: commit y push seguro de fighter, atlas, versi?n web y este registro.
+- Publicado en `main`: commit de integraci?n `ee55aa2204904c8c5cd7e6a8cc8ab333aca29422`; push fast-forward confirmado y ?rbol limpio.
