@@ -14,8 +14,8 @@ static var _atlas_cache: Dictionary = {}
 const MOTION := preload("res://assets/scenery/ren_motion.png")
 const WALK_ATLAS := preload("res://assets/scenery/ren_walk_atlas.png")
 const RUN_ATLAS := preload("res://assets/scenery/ren_run_atlas.png")
-# Additional 512 px cells. Register each sole to the 352 px sheet's baseline.
-const SOLES := [470,444,472,444,437,433]
+# Ren's original sheet and normalized locomotion share a 352 px cell and sole at y=272.
+const REN_PIVOT := 96.0
 const REN_FRAMES := {
 	"idle": [0, 1], "walk": [100,101,102,103,104,105,106,107,108,109], "strike": [4, 5, 6],
 	"strike2": [6, 5, 1], "strike3": [4, 5, 6, 1], "sprint": [200,201,202,203,204,205,206,207,208,209,210,211], "jump": [16,7,15], "dive": [8],
@@ -164,15 +164,15 @@ func frames_for_skin() -> SpriteFrames:
 			if role == "hero" and frame >= 100 and frame < 200:
 				var cell: int = frame-100
 				region.atlas = WALK_ATLAS
-				region.region = Rect2((cell%5)*343, floori(cell/5.0)*458,343,458)
+				region.region = Rect2((cell%5)*352, floori(cell/5.0)*352,352,352)
 			elif role == "hero" and frame >= 200:
 				var cell: int = frame-200
 				region.atlas = RUN_ATLAS
-				region.region = Rect2((cell%4)*362, floori(cell/4.0)*362,362,362)
+				region.region = Rect2((cell%4)*352, floori(cell/4.0)*352,352,352)
 			elif role == "hero" and frame >= 12:
 				var cell: int = frame-12
 				region.atlas = MOTION
-				region.region = Rect2((cell%3)*512, floori(cell/3.0)*512,512,512)
+				region.region = Rect2((cell%3)*352, floori(cell/3.0)*352,352,352)
 			frames.add_frame(name, region)
 	sheets[index] = frames
 	return frames
@@ -232,8 +232,7 @@ func sim(dt: float) -> void:
 	if state in ["walk","approach","retreat","flank","enter"] and travel_speed > 6.0:
 		var sprinting := role == "hero" and absf(velocity.x) > T.SPEED*1.2
 		var cycle_frames := 12.0 if sprinting else (10.0 if state == "walk" else 4.0)
-		var cell_height := 458.0 if cycle_frames == 10.0 else (362.0 if cycle_frames == 12.0 else 352.0)
-		var rendered_height := cell_height * art_scale() * (352.0 / 458.0 if cycle_frames == 10.0 else (352.0 / 362.0 if cycle_frames == 12.0 else 1.0)) * 0.49
+		var rendered_height := 352.0 * art_scale() * 0.49
 		stride = fposmod(stride + travel_speed * dt * cycle_frames / maxf(1.0, rendered_height), cycle_frames)
 	if role == "hero" or absf(position.x - world.camera_x) < 520.0 or state in ["tell","strike","hurt","down"]:
 		refresh_sprite(travel_speed, dt)
@@ -293,102 +292,17 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 	if sprite.frame != pose or last_pose != pose:
 		sprite.frame = pose
 		last_pose = pose
-	var base_scale := art_scale()
-	var pivot := 96.0
-	if role == "hero":
-		var frame_id: int = REN_FRAMES[art][pose]
-		if frame_id >= 100 and frame_id < 200:
-			base_scale *= 352.0 / 458.0 * 0.49
-			pivot = 452.0
-		elif frame_id >= 200:
-			base_scale *= 352.0 / 362.0 * 0.49
-			pivot = 356.0
-		else:
-			var cell: int = frame_id-12
-			if cell >= 0:
-				base_scale *= 0.49
-				pivot = SOLES[cell]-256.0
-	var juice_y := 1.0
-	var juice_x := 1.0
-	var lean := 0.0
-	var bob := 0.0
-	if state == "jump":
-		juice_y = 1.09 if lift > 0 else 0.95
-		juice_x = 0.95 if lift > 0 else 1.04
-	elif state == "land":
-		var rec := clampf(clock/0.10,0.0,1.0)
-		juice_y = lerpf(0.86,1.0,rec)
-		juice_x = lerpf(1.13,1.0,rec)
-	elif state in ["attack","strike","special","cast"]:
-		var weight := 1.4 if role == "boss" or (role == "hero" and combo == 2) else 1.0
-		var drive := (1.0-smoothstep(0.0,0.10,clock-contact_time())) if role == "hero" else (1.0-smoothstep(0.09,0.24,clock))
-		if not did_hit:
-			drive = -0.42
-		if role == "hero" and combo == 2 and state == "attack":
-			# Coil low, extend through contact, settle back into guard.
-			bob = 3.2*(1.0-smoothstep(0.0,contact_time(),clock)) - 2.0*sin(PI*clampf((clock-contact_time())/0.14,0,1))
-			weight *= 1.25 if world.hero_style == 1 else 1.1
-		lean = 4.0*weight*drive
-		juice_x = 1.0+0.055*weight*drive
-		juice_y = 1.0-0.035*weight*drive
-	elif state == "tell":
-		var anticipation := smoothstep(0.0,T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP,clock)
-		lean = -4.0*anticipation
-		juice_y = 1.0-0.07*anticipation
-		if role == "heavy":
-			juice_x = 1.0+0.10*anticipation
-			juice_y = 1.0-0.13*anticipation
-	elif state == "hurt":
-		var recoil := 1.0-smoothstep(0.0,0.16,clock)
-		lean = signf(push.x)*facing*5.6*recoil
-		juice_y = 1.0-0.11*recoil
-		juice_x = 1.0+0.07*recoil
-		bob = -2.4*sin(recoil*PI)
-	elif state == "down":
-		var fall := smoothstep(0.0,0.16,clock)
-		var settle := 1.0 - 0.22*sin(clampf((clock-0.16)/0.22,0.0,1.0)*PI)
-		lean = signf(push.x if absf(push.x) > 1.0 else -facing)*6.0*fall
-		juice_y = (1.0 - 0.10*fall) * settle
-		bob = 1.6*fall
-	elif art in [&"walk",&"sprint"]:
-		if role != "hero":
-			var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
-			bob = -absf(sin(stride*PI))*1.8*pace
-			lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
-			juice_x += 0.01
-			juice_y += 0.01 * absf(sin(stride*PI))
-	elif art == &"idle":
-		juice_y += sin(clock*4.1)*0.012
-		bob += sin(clock*2.2)*0.4
-		lean += sin(clock*1.7) * 0.3
-	if state == "dodge":
-		juice_x = 1.08
-		juice_y = 0.92
-		lean = 6.0
-	if state in ["strike","heavy"] and not did_hit:
-		juice_x = 0.96
-		juice_y = 1.04
-		lean = -2.5
-	elif state in ["strike","heavy"] and did_hit:
-		juice_x = 1.08
-		juice_y = 0.96
-		lean = 4.0
-	if elevation > 2.0:
-		juice_y = 1.0 + clampf(lift/420.0, -0.08, 0.12)
-		juice_x = 1.0 - clampf(lift/700.0, -0.05, 0.08)
-	elif state == "land":
-		juice_y = 0.88
-		juice_x = 1.14
-		bob = 1.5
-
 	var lane_scale := lerpf(0.84,1.14,clampf((position.y-158.0)/139.0,0.0,1.0))
-	var ease := 1.0 - exp(-46.0*dt)
-	_smooth_x = lerpf(_smooth_x, juice_x, ease)
-	_smooth_y = lerpf(_smooth_y, juice_y, ease)
-	_smooth_lean = lerpf(_smooth_lean, lean, 1.0 - exp(-30.0*dt))
-	_smooth_bob = lerpf(_smooth_bob, bob, 1.0 - exp(-38.0*dt))
-	sprite.scale = Vector2(base_scale*_smooth_x*lane_scale,base_scale*_smooth_y*lane_scale)
-	sprite.position = Vector2(_smooth_lean*facing,-pivot*sprite.scale.y-altitude-elevation+_smooth_bob)
+	var view_scale := art_scale()*lane_scale
+	var pivot := REN_PIVOT
+	if role == "hero":
+		if art == &"dive":
+			pivot = 288.0-176.0
+		# Keep the registered art at the same proportions and root across pose changes.
+		sprite.scale = Vector2.ONE * view_scale
+		sprite.position = Vector2(0.0,-pivot*sprite.scale.y-altitude-elevation)
+	else:
+		pose_enemy_art(art, view_scale, dt)
 
 	sprite.flip_h = facing < 0
 	if sprite.animation != outline_key or sprite.frame != outline_frame:
@@ -443,6 +357,81 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 		queue_redraw()
 	shadow_height = altitude+elevation
 	was_marked = marked
+
+func pose_enemy_art(art: StringName, view_scale: float, dt: float) -> void:
+	var juice_y := 1.0
+	var juice_x := 1.0
+	var lean := 0.0
+	var bob := 0.0
+	if state == "jump":
+		juice_y = 1.09 if lift > 0 else 0.95
+		juice_x = 0.95 if lift > 0 else 1.04
+	elif state == "land":
+		var rec := clampf(clock/0.10,0.0,1.0)
+		juice_y = lerpf(0.86,1.0,rec)
+		juice_x = lerpf(1.13,1.0,rec)
+	elif state in ["attack","strike","special","cast"]:
+		var weight := 1.4 if role == "boss" else 1.0
+		var drive := 1.0-smoothstep(0.09,0.24,clock) if did_hit else -0.42
+		lean = 4.0*weight*drive
+		juice_x = 1.0+0.055*weight*drive
+		juice_y = 1.0-0.035*weight*drive
+	elif state == "tell":
+		var anticipation := smoothstep(0.0,T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP,clock)
+		lean = -4.0*anticipation
+		juice_y = 1.0-0.07*anticipation
+		if role == "heavy":
+			juice_x = 1.0+0.10*anticipation
+			juice_y = 1.0-0.13*anticipation
+	elif state == "hurt":
+		var recoil := 1.0-smoothstep(0.0,0.16,clock)
+		lean = signf(push.x)*facing*5.6*recoil
+		juice_y = 1.0-0.11*recoil
+		juice_x = 1.0+0.07*recoil
+		bob = -2.4*sin(recoil*PI)
+	elif state == "down":
+		var fall := smoothstep(0.0,0.16,clock)
+		var settle := 1.0 - 0.22*sin(clampf((clock-0.16)/0.22,0.0,1.0)*PI)
+		lean = signf(push.x if absf(push.x) > 1.0 else -facing)*6.0*fall
+		juice_y = (1.0 - 0.10*fall) * settle
+		bob = 1.6*fall
+	elif art in [&"walk",&"sprint"]:
+		var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
+		bob = -absf(sin(stride*PI))*1.8*pace
+		lean += sin(stride*PI)*1.2*pace + clampf(velocity.x*facing*0.012, -1.8, 1.8)
+		juice_x += 0.01
+		juice_y += 0.01 * absf(sin(stride*PI))
+	elif art == &"idle":
+		juice_y += sin(clock*4.1)*0.012
+		bob += sin(clock*2.2)*0.4
+		lean += sin(clock*1.7) * 0.3
+	if state == "dodge":
+		juice_x = 1.08
+		juice_y = 0.92
+		lean = 6.0
+	if state in ["strike","heavy"] and not did_hit:
+		juice_x = 0.96
+		juice_y = 1.04
+		lean = -2.5
+	elif state in ["strike","heavy"] and did_hit:
+		juice_x = 1.08
+		juice_y = 0.96
+		lean = 4.0
+	if elevation > 2.0:
+		juice_y = 1.0 + clampf(lift/420.0, -0.08, 0.12)
+		juice_x = 1.0 - clampf(lift/700.0, -0.05, 0.08)
+	elif state == "land":
+		juice_y = 0.88
+		juice_x = 1.14
+		bob = 1.5
+
+	var ease := 1.0 - exp(-46.0*dt)
+	_smooth_x = lerpf(_smooth_x, juice_x, ease)
+	_smooth_y = lerpf(_smooth_y, juice_y, ease)
+	_smooth_lean = lerpf(_smooth_lean, lean, 1.0 - exp(-30.0*dt))
+	_smooth_bob = lerpf(_smooth_bob, bob, 1.0 - exp(-38.0*dt))
+	sprite.scale = Vector2(view_scale*_smooth_x,view_scale*_smooth_y)
+	sprite.position = Vector2(_smooth_lean*facing,-96.0*sprite.scale.y-altitude-elevation+_smooth_bob)
 
 func set_state(next: String) -> void:
 	dive_landing = next == "land" and state == "dive"

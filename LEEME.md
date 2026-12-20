@@ -36,4 +36,4 @@ La versión de Windows x64 se verificó en Godot 4.7.2. Ambos estilos completaro
 
 Para medir en pantalla completa a 1080p, ejecutá `python -B dev/fluidez.py prueba`. Para verificar la campaña y los escenarios de prueba, usá `python -B dev/regresion.py` y repetí con `--heavy` para el estilo Eclipse. Las mediciones y los pasos de reproducción están en [PROGRESO.md](PROGRESO.md).
 
-SHA-256 del ejecutable `00ee6534b81af893cde4624686c8fcc711a2c487e71c28266abc01b74813526d`.
+SHA-256 del ejecutable `60156cb5d0d0e8fdc5a9838adf72be6ed6ad4ee1bd3bbeb628b1bf0297a45a4f`.

@@ -623,3 +623,10 @@ El arquero del santuario oscilaba durante la salida lateral, reparado con una ma
 - Smoke Windows del ejecutable exportado: salida 0, men?, combate, pausa/opciones y pantalla completa verificados; 154 928 856 bytes. Export Web Godot 4.7.2: PCK 45 660 360 bytes. `web_smoke.py`: escritorio y m?vil OK; RAF 119,81 Hz, p99 11,30 ms (medida del navegador, no FPS de render del juego). Delta m?vil v81 85 bytes porque el PCK nuevo ya es la base com?n; conserva el loader y el HTML m?vil.
 - Evidencias web: `evidencias/ninjas/rev80/web/`; smoke Windows: `evidencias/ninjas/ren_anim/smoke/`.
 - Publicado en `main`: commit de integraci?n `ee55aa2204904c8c5cd7e6a8cc8ab333aca29422`; push fast-forward confirmado y ?rbol limpio.
+
+## 42. Escala y anclaje de Ren sobre 29e2e48
+
+- Normalizadas las 10 poses de caminata, 12 de carrera y 6 de movimiento a las celdas de 352 px del reposo. Eje horizontal en la cintura y suela en y=272, con la fase aérea natural de carrera. Eliminados el fondo de carrera y la deformación del sprite de Ren entre poses. Hitboxes y cadencia conservadas.
+- Revisadas en partida las transiciones de reposo, caminata, carrera, salto, aterrizaje y ataques de suelo y aéreo. [Comparativa antes y después](evidencias/ninjas/ren-escala/comparativa.png) y [secuencia de transiciones](evidencias/ninjas/ren-escala/transiciones.png), capturadas a 960 × 540 sin reescalar los recortes.
+- Regresión 26/26 en ambos estilos a 120 Hz y combate 29/29. Crowd a 1080p en RX 6600, 15 s a 120,10 FPS de media, p99 8,80 ms, máximo 11,57 ms y 0 fotogramas sobre 16,67 ms.
+- Windows x64 exportado y validado con shinobi_smoke, SHA-256 `60156cb5d0d0e8fdc5a9838adf72be6ed6ad4ee1bd3bbeb628b1bf0297a45a4f`. Web eclipse82 con PCK de 41 917 944 bytes y delta móvil de 85 bytes. web_smoke pasó en escritorio y en emulación táctil vertical y horizontal. Pendiente teléfono físico.
