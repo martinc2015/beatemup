@@ -828,12 +828,12 @@ func draw_hud() -> void:
 		var bump := 3.0*smoothstep(T.COMBO_WINDOW-0.16,T.COMBO_WINDOW,game.string_time)
 		var frac: float = clampf(game.string_time/T.COMBO_WINDOW, 0.0, 1.0)
 		var rank_col := Color("#ffe27a") if hits >= 14 else WARM
-		block(518,64-bump,124,31,Color("#101626da"))
-		block(518,64-bump,2,31,rank_col)
-		text("%02d" % hits,Vector2(528,86-bump),21,PAPER,true)
-		text("GOLPES  "+rank,Vector2(562,84-bump),11,rank_col,true)
-		block(520,93-bump,120*frac,2,accent)
-		draw_arc(Vector2(634,78-bump), 4.0, -PI*0.5, -PI*0.5+TAU*frac, 14, Color(rank_col,0.85), 1.6, true)
+		block(514,64-bump,122,31,Color("#101626da"))
+		block(514,64-bump,2,31,rank_col)
+		text("%02d" % hits,Vector2(524,86-bump),21,PAPER,true)
+		text("GOLPES  "+rank,Vector2(558,84-bump),11,rank_col,true)
+		block(516,93-bump,114*frac,2,accent)
+		draw_arc(Vector2(626,79-bump), 4.5, -PI*0.5, -PI*0.5+TAU*frac, 14, Color(rank_col,0.85), 1.6, true)
 	for enemy in game.enemies:
 		if enemy.role != "boss" or enemy.health <= 0:
 			continue

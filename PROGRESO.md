@@ -500,3 +500,27 @@ Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocar
 - Web: `docs/index.html`, `docs/index.pck` reexportados.
 - Capturas: `evidencias/ninjas/b2_coast`, `b2_storm`, `b3_canal`, `b3_core`, benchmarks `perf_b4/perf_b5/perf_b6`.
 
+## 36 — Cierre parcial Bloques 3/5/6 (desde 27f4383, 2026-12-20)
+
+### Iteraciones nuevas (6; total 48/60)
+- 23. Animación hurt/down pulida: flinch con dip, asentamiento de caída y estela de retroceso (`fighter.gd`).
+- 27. Knockback: estela direccional durante `hurt` con empuje alto.
+- 28. Animación de jefe: barrido `sweep` con doble arco progresivo y color por fase eclipse.
+- 44. Rendimiento física/anim: enemigos lejanos a la cámara (>520 px) no refrescan sprite/outline cada tick.
+- 48. Auto-calidad: presupuesto objetivo según 60/120 Hz (`budget_ms`), en lugar de 16.7 fijo.
+- 54. Corrección visual: panel de combo reubicado (514..636) para no recortarse en el borde; HUD verificado en captura de sector 04.
+
+### Validación
+- `godot --headless --path ninja --quit-after 1` => OK.
+- `python -B dev/regresion.py` (suite completa) => **13/13 OK** (combat, jump, coast-route, relic, hazard, projcover, propbreakshot, rangerprop, boss1, regenterain, life, respawn, campaign).
+- Benchmark real RX 6600 1280x720 `boss` 6s: **120.11 FPS**, 1% low **113.94**, p99 **8.65 ms**, 0 frames >16.67ms, 129.8 draw calls, 92.9 MB peak.
+- Benchmark `crowd` 6s (pre-pulido): **120.10 FPS**, 1% low **114.21**, p99 **8.68 ms**, 0 >16.67ms.
+- Captura `b4_core` revisada: HUD visible, escenario y enemigos correctos.
+- Windows reexportado y arranque headless exit 0; web reexportada (`docs/index.html`, `docs/index.pck`).
+
+### Pendientes exactos (12)
+- 30 QA de sensación (medición formal de respuesta).
+- 45 carga de recursos (optimizar carga/arranque web).
+- 50 cierre de rendimiento (benchmark final tras todo).
+- 51-60 Bloque 6: playtest integral, corregir arte pobre, microtirones/regresiones, pulido por nivel, auditoría final, benchmarks comparativos, build/commit/push de cierre.
+

@@ -207,7 +207,8 @@ func sim(dt: float) -> void:
 	elevation = move_toward(elevation,world.height_at(position),122*dt)
 	if state in ["walk","approach","retreat","enter"] and travel_speed > 6.0:
 		stride = fposmod(stride+travel_speed*dt/(15.0 if role == "hero" else 9.0),4.0)
-	refresh_sprite(travel_speed, dt)
+	if role == "hero" or absf(position.x - world.camera_x) < 520.0 or state in ["tell","strike","hurt","down"]:
+		refresh_sprite(travel_speed, dt)
 
 func contact_time() -> float:
 	return T.ATTACK_HIT - (0.014 if world.hero_style == 0 else 0.0) + (0.031 if combo == 2 else 0.0)
@@ -274,9 +275,16 @@ func refresh_sprite(travel_speed: float = 0.0, dt: float = 0.0166667) -> void:
 			juice_y = 1.0-0.13*anticipation
 	elif state == "hurt":
 		var recoil := 1.0-smoothstep(0.0,0.16,clock)
-		lean = signf(push.x)*facing*5.0*recoil
-		juice_y = 1.0-0.09*recoil
-		juice_x = 1.0+0.06*recoil
+		lean = signf(push.x)*facing*5.6*recoil
+		juice_y = 1.0-0.11*recoil
+		juice_x = 1.0+0.07*recoil
+		bob = -2.4*sin(recoil*PI)
+	elif state == "down":
+		var fall := smoothstep(0.0,0.16,clock)
+		var settle := 1.0 - 0.22*sin(clampf((clock-0.16)/0.22,0.0,1.0)*PI)
+		lean = signf(push.x if absf(push.x) > 1.0 else -facing)*6.0*fall
+		juice_y = (1.0 - 0.10*fall) * settle
+		bob = 1.6*fall
 	elif art == &"walk":
 		var pace := clampf(velocity.length()/220.0, 0.0, 1.4)
 		bob = -absf(sin(stride*PI))*1.8*pace
@@ -722,6 +730,15 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0,2-elevation),0,Vector2(1,0.42))
 		draw_arc(Vector2.ZERO, rr, 0, TAU, 18, Color(ring_col, 0.14 + 0.05*sin(clock*5.0)), 1.2)
 		draw_set_transform(Vector2.ZERO)
+	if state == "hurt" and push.length() > 40.0:
+		var smear := push.normalized()*minf(22.0, push.length()*0.12)
+		draw_line(Vector2(0,-elevation-24), Vector2(0,-elevation-24)-smear, Color(1.0,0.82,0.68,0.28), 3.0, true)
+	if state == "strike" and role == "boss" and chosen_action == "sweep":
+		var sweep_t := clampf(clock/0.31, 0.0, 1.0)
+		var sweep_col := Color("#ffd29b") if not eclipse_phase else Color("#c9a0f0")
+		var a0 := -facing*1.05 + facing*sweep_t*2.1
+		draw_arc(Vector2(0,-28), 40.0 + sweep_t*18.0, minf(a0, a0+facing*1.2), maxf(a0, a0+facing*1.2), 16, Color(sweep_col, 0.42*(1.0-sweep_t*0.5)), 3.0, true)
+		draw_arc(Vector2(0,-28), 46.0 + sweep_t*22.0, minf(a0, a0+facing*0.7), maxf(a0, a0+facing*0.7), 12, Color("#fff0ce", 0.28*(1.0-sweep_t)), 1.5, true)
 	if role == "runner" and state in ["strike","retreat"] and absf(velocity.x) > 60:
 		for k in range(3):
 			draw_line(Vector2(-facing*(14+k*12), -6-k*9), Vector2(-facing*(26+k*15), -6-k*9), Color(0.78,0.94,0.6,0.22-k*0.05), 1.5)

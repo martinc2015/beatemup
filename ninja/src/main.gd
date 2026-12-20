@@ -454,8 +454,9 @@ func resolve_quality() -> int:
 		return quality
 	# Auto: start conservative on web/mobile, higher on desktop.
 	var base := 1 if (mobile_mode or OS.has_feature("web")) else 2
-	# Drop if sustained slow frames.
-	var target_ms := 16.7 if fps_limit != 60 else 16.7
+	# Drop if sustained slow frames (budget follows the selected 60/120 Hz target).
+	var budget_ms := 1000.0 / (60.0 if fps_limit == 60 else 120.0)
+	var target_ms := budget_ms * 1.18 + 1.1
 	if perf_slow >= 1.0 or perf_accum_ms > target_ms * 1.25:
 		base -= 1
 	if perf_slow >= 2.5 or perf_accum_ms > target_ms * 1.8:
