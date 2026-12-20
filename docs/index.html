@@ -286,7 +286,7 @@ const engine = new Engine(GODOT_CONFIG);
 			document.getElementById("status-caption").textContent = text;
 		};
 		const loading = mobileEclipse
-			? import("./mobile-loader.js?v=2").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile))
+			? import("./mobile-loader.js?v=3").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress, describeMobile))
 			: engine.startGame({onProgress});
 		loading.then(() => {
 			setStatusMode('hidden');

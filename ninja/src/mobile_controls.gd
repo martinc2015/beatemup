@@ -18,12 +18,18 @@ var direction := Vector2.ZERO
 var running := 0
 var is_portrait := false
 var portrait_dock_top := -1.0
+var portrait_arena_h := 360.0
+var shown_mode := ""
 var stick := Vector2(82, 242)
 var pad_radius := 64.0
 var face_radius := 30.0
 var face_hit := 40.0
 var face_centers := {}
-var pause_box := Rect2(584, 49, 45, 35)
+var start_box := Rect2(12, 8, 74, 35)
+var pause_box := Rect2(554, 8, 74, 35)
+var system_touch := -1
+var system_action := ""
+var system_mode := ""
 var technique_box := Rect2(26, 139, 108, 34)
 var pickup_box := Rect2(265, 270, 110, 36)
 var stick_id := -1
@@ -56,7 +62,6 @@ func _ready() -> void:
 		browser = JavaScriptBridge.get_interface("window")
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
-	hide()
 
 func refresh_layout() -> void:
 	var viewport := get_viewport_rect().size
@@ -77,10 +82,12 @@ func refresh_layout() -> void:
 		"dodge": center - Vector2(step, 0),
 	}
 	technique_box = Rect2(stick.x - 54.0, stick.y - pad_radius - 36.0, 108.0, 34.0)
-	pause_box = Rect2(584, 49, 45, 35)
+	start_box = Rect2(12, 8, 74, 35)
+	var pause_x := 437.0 if game.mode in ["options", "controls", "sectors"] else 554.0
+	pause_box = Rect2(pause_x, 8, 74, 35)
 	pickup_box = Rect2(265, 270, 110, 36)
 	if portrait_dock_top >= 0.0:
-		var h := portrait_dock_top + 360.0
+		var h := portrait_dock_top + portrait_arena_h
 		stick = Vector2(122, h + 149)
 		pad_radius = 79.0
 		face_radius = 38.0
@@ -94,25 +101,25 @@ func refresh_layout() -> void:
 		}
 		technique_box = Rect2(61, h + 19, 122, 39)
 		pickup_box = Rect2(260, h + 224, 120, 40)
-		pause_box = Rect2(578, portrait_dock_top + 14.0, 48, 42)
+		start_box = Rect2(241, h + 49, 126, 55)
+		pause_box = Rect2(241, h + 118, 126, 55)
 	queue_redraw()
 
-func set_portrait_dock(top: float) -> void:
-	if portrait_dock_top != top:
+func set_portrait_dock(top: float, arena_h: float = 360.0) -> void:
+	if portrait_dock_top != top or portrait_arena_h != arena_h:
 		portrait_dock_top = top
+		portrait_arena_h = arena_h
 		reset_touch()
 		refresh_layout()
 
 func _process(_delta: float) -> void:
 	var playing: bool = game.mode == "play"
-	if visible != playing:
-		if not playing:
-			reset_touch()
-		visible = playing
-	if not playing:
-		return
-	var new_pickup: bool = can_pick_up()
-	var new_technique: bool = game.focus >= game.T.FOCUS_COST
+	if shown_mode != game.mode:
+		shown_mode = game.mode
+		reset_touch()
+		refresh_layout()
+	var new_pickup: bool = playing and can_pick_up()
+	var new_technique: bool = playing and game.focus >= game.T.FOCUS_COST
 	if new_pickup != pickup_visible or new_technique != technique_ready:
 		pickup_visible = new_pickup
 		technique_ready = new_technique
@@ -133,6 +140,9 @@ func reset_touch() -> void:
 	last_tap = 0
 	last_tap_ms = -1000
 	held.clear()
+	system_touch = -1
+	system_action = ""
+	system_mode = ""
 	menu_touch = -1
 	menu_mode = ""
 	queue_redraw()
@@ -168,6 +178,8 @@ func handle_event(event: InputEvent) -> bool:
 		return true
 	if not event is InputEventScreenTouch:
 		return false
+	if _handle_system_touch(event):
+		return true
 	if game.mode != "play":
 		_handle_menu_touch(event)
 		return true
@@ -175,9 +187,6 @@ func handle_event(event: InputEvent) -> bool:
 		end_touch(event.index)
 		return true
 	var p: Vector2 = event.position
-	if pause_box.grow(5).has_point(p):
-		game.pause()
-		return true
 	if stick_id == -1 and p.distance_to(stick) <= pad_radius + 8.0:
 		stick_id = event.index
 		set_stick(p)
@@ -206,6 +215,44 @@ func handle_event(event: InputEvent) -> bool:
 		queue_redraw()
 	return true
 
+func _system_enabled(action: String) -> bool:
+	if action == "pause":
+		return game.mode in ["play", "pause"]
+	return game.mode in ["title", "pause", "clear", "over", "win"]
+
+func _handle_system_touch(event: InputEventScreenTouch) -> bool:
+	if event.index == system_touch and (not event.pressed or event.canceled):
+		var action := system_action
+		var box := start_box if action == "start" else pause_box
+		var activate: bool = (not event.canceled and system_mode == game.mode
+			and box.grow(4).has_point(event.position) and _system_enabled(action))
+		system_touch = -1
+		system_action = ""
+		queue_redraw()
+		if activate:
+			if action == "pause" or game.mode == "pause":
+				game.pause()
+			elif game.mode == "clear":
+				game.next_stage()
+			else:
+				game.begin()
+		return true
+	if event.pressed and not event.canceled and system_touch == -1:
+		var action := ""
+		if start_box.grow(4).has_point(event.position):
+			action = "start"
+		elif pause_box.grow(4).has_point(event.position):
+			action = "pause"
+		if not action.is_empty():
+			if _system_enabled(action):
+				system_touch = event.index
+				system_action = action
+				system_mode = game.mode
+				queue_redraw()
+				return true
+			# Inactive badges don't swallow taps intended for the menu.
+	return false
+
 func _handle_menu_touch(event: InputEventScreenTouch) -> void:
 	var source = game.view
 	if not is_instance_valid(source) or source.button_mode != game.mode:
@@ -226,42 +273,44 @@ func _handle_menu_touch(event: InputEventScreenTouch) -> void:
 
 func _draw() -> void:
 	if portrait_dock_top >= 0.0:
-		var start := portrait_dock_top + 360.0
+		var start := portrait_dock_top + portrait_arena_h
 		draw_rect(Rect2(12, start + 9, 616, 272), Color("#101e2e"))
 		draw_rect(Rect2(12, start + 9, 616, 272), Color("#2a4459"), false, 2.0)
 		draw_line(Vector2(320, start + 25), Vector2(320, start + 218), Color("#294459"), 2.0)
-	var rim := Color(RIM, 0.63)
-	draw_circle(stick,pad_radius,Color(BASE,0.62),true,-1,true)
+	var playing: bool = game.mode == "play"
+	var control_alpha := 1.0 if playing or portrait_dock_top >= 0.0 else 0.49
+	var rim := Color(RIM, 0.63 * control_alpha)
+	draw_circle(stick,pad_radius,Color(BASE,0.62 * control_alpha),true,-1,true)
 	draw_arc(stick,pad_radius,0,TAU,48,rim,2.5,true)
-	draw_arc(stick,pad_radius * 0.65,0,TAU,36,Color(RIM,0.25),1.25,true)
+	draw_arc(stick,pad_radius * 0.65,0,TAU,36,Color(RIM,0.25 * control_alpha),1.25,true)
 	for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		var a: Vector2 = stick + v * (pad_radius - 10.0)
 		draw_polyline(PackedVector2Array([a-v*7.0-v.orthogonal()*6.0,a,a-v*7.0+v.orthogonal()*6.0]),rim,2.0,true)
 	var nub := stick + thumb * pad_radius * 0.60
-	draw_circle(nub,pad_radius*0.34,Color(RIM,0.83 if stick_id >= 0 else 0.39),true,-1,true)
+	draw_circle(nub,pad_radius*0.34,Color(RIM,(0.83 if stick_id >= 0 else 0.39) * control_alpha),true,-1,true)
 	draw_arc(nub,pad_radius*0.34,0,TAU,24,rim,2.25,true)
 	for action in face_centers:
 		var center: Vector2 = face_centers[action]
 		var face: Array = FACES[action]
 		var accent: Color = face[1]
 		var down := held.values().has(action)
-		draw_circle(center,face_radius,Color(accent,0.86) if down else Color(BASE,0.68),true,-1,true)
-		draw_arc(center,face_radius,0,TAU,40,Color(accent,0.92),2.75,true)
-		badge_text(str(face[0]),center,31 if is_portrait else 26,BASE if down else accent)
-	badge(technique_box,"TÉCNICA",Color("#f7cb83") if technique_ready else Color("#c6ccb8"),"special",16)
+		draw_circle(center,face_radius,Color(accent,0.86) if down else Color(BASE,0.68 * control_alpha),true,-1,true)
+		draw_arc(center,face_radius,0,TAU,40,Color(accent,0.92 * control_alpha),2.75,true)
+		badge_text(str(face[0]),center,31 if is_portrait else 26,BASE if down else Color(accent, control_alpha))
+	if playing:
+		badge(technique_box,"TÉCNICA",Color("#f7cb83") if technique_ready else Color("#c6ccb8"),"special",16)
 	if pickup_visible:
 		badge(pickup_box,"RECOGER",Color("#a0e6cb"),"pickup",16)
-	badge(pause_box,"",WHITE,"pause",18)
-	var center := pause_box.get_center()
-	draw_rect(Rect2(center+Vector2(-7,-8),Vector2(4,16)),WHITE)
-	draw_rect(Rect2(center+Vector2(3,-8),Vector2(4,16)),WHITE)
+	var system_size := 22 if portrait_dock_top >= 0.0 else 15
+	badge(start_box, "START", Color("#ffd883"), "start", system_size, 1.0 if _system_enabled("start") else 0.59)
+	badge(pause_box, "PAUSA", WHITE, "pause", system_size, 1.0 if _system_enabled("pause") else 0.59)
 
-func badge(box: Rect2, caption: String, accent: Color, action: String, size: int) -> void:
-	var down := held.values().has(action)
-	draw_rect(box,Color(accent,0.85) if down else Color(BASE,0.73))
-	draw_rect(box,Color(accent,0.78),false,1.6)
+func badge(box: Rect2, caption: String, accent: Color, action: String, size: int, alpha: float = 1.0) -> void:
+	var down := held.values().has(action) or system_action == action
+	draw_rect(box,Color(accent,0.85) if down else Color(BASE,0.73 * alpha))
+	draw_rect(box,Color(accent,0.78 * alpha),false,1.6)
 	if not caption.is_empty():
-		badge_text(caption,box.get_center(),size,BASE if down else accent)
+		badge_text(caption,box.get_center(),size,BASE if down else Color(accent, alpha))
 
 func badge_text(caption: String, center: Vector2, size: int, color: Color) -> void:
 	var font := ThemeDB.fallback_font

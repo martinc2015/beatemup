@@ -70,6 +70,7 @@ var mobile_window: JavaScriptObject
 var portrait_dock := false
 var portrait_top := 0.0
 var portrait_height := 360.0
+var portrait_scale_y := 1.0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -113,17 +114,23 @@ func _process(delta: float) -> void:
 		get_window().content_scale_aspect = stretch
 	var room := get_viewport_rect().size
 	var dock := phone_portrait and room.y >= 660.0
-	var top := floorf((room.y - 650.0) * 0.43) if dock else 0.0
-	if portrait_dock != dock or portrait_top != top or portrait_height != room.y:
+	# Use the spare vertical height; keep the entire horizontal arena and a dedicated touch area.
+	var height := clampf(room.y - 298.0, 360.0, 420.0) if dock else 360.0
+	var stretch_y := height / 360.0
+	var top := floorf(maxf(0.0, room.y - height - 289.0) * 0.32) if dock else 0.0
+	if portrait_dock != dock or portrait_top != top or portrait_height != room.y or portrait_scale_y != stretch_y:
 		portrait_dock = dock
 		portrait_top = top
 		portrait_height = room.y
+		portrait_scale_y = stretch_y
 		game.view.position = Vector2(0.0, top)
+		game.view.scale = Vector2(1.0, stretch_y)
+		game.view.portrait_scale_y = stretch_y
 		game.view.portrait_dock = dock
 		game.view.portrait_top = top
 		game.view.portrait_height = room.y
 		if is_instance_valid(game.mobile_controls):
-			game.mobile_controls.set_portrait_dock(top if dock else -1.0)
+			game.mobile_controls.set_portrait_dock(top if dock else -1.0, height)
 	var space: float = game.hero.position.x - game.camera_x
 	var margin := minf(space, 640.0 - space)
 	for enemy in game.enemies:
@@ -135,13 +142,13 @@ func _process(delta: float) -> void:
 	if game.mode in ["title", "sectors", "controls", "options"]:
 		goal = 1.0
 	mobile_zoom = lerpf(mobile_zoom, goal, 1.0 - exp(-11.0 * delta))
-	var scale2 := Vector2.ONE * mobile_zoom
+	var scale2 := Vector2(mobile_zoom, mobile_zoom * stretch_y)
 	mobile_world_camera.zoom = scale2
 	mobile_world_camera.offset = (MOBILE_ZOOM_PIVOT - Vector2(320, 180)) * (1.0 - 1.0 / mobile_zoom)
 	if dock:
-		mobile_world_camera.offset.y += (room.y * 0.5 - 180.0 - top) / mobile_zoom
+		mobile_world_camera.offset.y += (room.y * 0.5 - height * 0.5 - top) / scale2.y
 	(get_parent() as CanvasLayer).transform = Transform2D(0.0, scale2, 0.0,
-		MOBILE_ZOOM_PIVOT * (1.0 - mobile_zoom) + Vector2(0.0, top))
+		MOBILE_ZOOM_PIVOT * (1.0 - mobile_zoom) * Vector2(1.0, stretch_y) + Vector2(0.0, top))
 
 func _input(event: InputEvent) -> void:
 	if background:
@@ -189,8 +196,9 @@ func _draw() -> void:
 	buttons.clear()
 	if portrait_dock:
 		# Letterbox belongs to the mobile presentation, not the combat world.
-		block(0, -portrait_top, 640, portrait_top, Color("#091420"))
-		block(0, 360, 640, portrait_height - portrait_top - 360, Color("#091420"))
+		var offset := portrait_top / portrait_scale_y
+		block(0, -offset, 640, offset, Color("#091420"))
+		block(0, 360, 640, (portrait_height - portrait_top) / portrait_scale_y - 360.0, Color("#091420"))
 		block(0, 360, 640, 2, Color("#405568"))
 	if grade_rect != null and not background:
 		grade_rect.visible = game.quality == 2

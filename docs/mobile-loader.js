@@ -68,7 +68,7 @@ export async function installMobilePack(base, diff) {
   return result.buffer;
 }
 
-export async function startMobile(engine, config, progress, describe, update = "mobile-v1.delta") {
+export async function startMobile(engine, config, progress, describe, update = "mobile-v2.delta") {
   // Report actual asset bytes, not an invented overall percentage.
   const packSize = config.fileSizes[config.mainPack];
   const loading = Promise.all([read(config.mainPack, loaded => progress(loaded, packSize)), read(update)])
