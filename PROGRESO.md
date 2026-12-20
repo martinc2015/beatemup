@@ -558,3 +558,32 @@ Queda pendiente completar 50 iteraciones. No se crearon supervisores ni se tocar
 
 ### Pendientes exactos (9)
 - 50 cierre de rendimiento; 51 playtest integral; 53 microtirones/regresiones; 55-60 pulido por nivel, auditoría final, benchmarks comparativos y cierre.
+
+## 39 — Cierre visual/audio/coast (Codex, 2026-12-20 16:40, desde a73f818)
+
+### Diagnóstico aplicado (DeepSeek)
+- Confirmado y corregido origen del aspecto "rectángulos/bloques" en costa: scenery.paint_sky() forzaba panorama a 1110x161 (distorsión de aspecto). Se dibuja ahora con aspecto real anclado al horizonte (	op = 156-h), eliminando aplastamiento.
+- paint_mid() suavizado (alpha menor en costa, crestas más bajas/anchas) y siluetas de cielo más sutiles para no tapar el panorama con polígonos oscuros.
+
+### Iteraciones nuevas (4; total 55/60)
+- 53/55. Costa/escenarios: panorama sin distorsión + ridge/siluetas suavizadas (menos bloques, más profundidad).
+- 56. Audio moderno/contextual: set_music() usa pistas originales por contexto ya existentes (menu/stage0-3/boss0-3/win/over.ogg) con volumen por contexto; el aire ambiente se reanuda al volver a stage.
+- 50. Carga/rendimiento de entrega: corregido export_presets.cfg (ya no excluye música usada); se excluye music1.mp3 (21.6 MB) no referenciado. Aterrizaje suma micro-shake/thump suave (land_fx).
+- 57. Game-feel aterrizaje: feedback de impacto de suelo (partículas existentes + thump/temblor leve, presupuestado).
+
+### Validación ejecutada
+- godot --headless --path ninja --quit-after 1 => OK (sin errores de script; leaks benignos de salida headless conocidos).
+- godot --headless --path ninja --fixed-fps 120 --script ../dev/combate.gd -- --mute --no-save => **COMBATE 19/19**.
+- python -B dev/regresion.py => **13/13 OK** (combat, jump, coast-route, relic, hazard, projcover, propbreakshot, rangerprop, boss1, regenterain, life, respawn, campaign).
+- Captura costa post-fix: evidencias/ninjas/coast_fix2/0/juego_0522.png.
+
+### Pendientes reales (5)
+- 51/58 Playtest integral manual final (sensación en monitor real).
+- 59 Pulido por nivel/audio fino adicional (si queda margen).
+- 60 Cierre: benchmark comparativo final, export Windows+Web, commit+push seguro.
+
+### Cierre técnico (esta sesión)
+- Bench windowed 1280x720 6s (RX 6600): crowd 120.30 FPS, 1% low 83.96, p99 8.84 ms, 1 frame >16.67ms, 0 >33.33ms. oss1 120.30 FPS, 1% low 84.44, p99 8.71 ms, 3 frames >16.67ms, 0 >33.33ms (hitch inicial en corrida corta; sin tirones sostenidos).
+- Windows reexportado: dist/Sombra del Eclipse.exe (147 MB, incluye música por contexto). Web reexportada: docs/index.pck 37.8 MB (incluye ogg de stage/boss/menu/win/over; excluye music1.mp3 21.6 MB).
+- Regresión completa 13/13 OK + combate 19/19 OK antes de exportar.
+- Nota: tamaño web sube vs 33.4 MB porque ahora se empaquetan las pistas ogg reales usadas; el trade vale la pena por identidad musical por sector/jefe.

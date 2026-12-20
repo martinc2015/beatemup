@@ -1332,6 +1332,10 @@ func land_fx(point: Vector2) -> void:
 		visuals.append({"p":point,"life":0.20,"max":0.20,"type":"splash"})
 	else:
 		visuals.append({"p":point+Vector2(0,-2),"life":0.18,"max":0.18,"type":"blast"})
+	# landing feel: subtle thump + micro shake (skip tiny/noisy repeats)
+	if effect_budget <= 8:
+		sound("step")
+		shake = maxf(shake, 0.35)
 
 func particles(point: Vector2, color: Color, count: int) -> void:
 	effect_budget += 1
@@ -1497,15 +1501,39 @@ func play_impact(kind: String, defeated: bool) -> void:
 	player.play()
 
 func set_music(track: String) -> void:
+	if track == music_id and music.playing:
+		return
 	if track in ["over", "win", "menu"] and air != null:
 		air.stop()
+	elif air != null and not air.playing and track.begins_with("stage"):
+		select_air(stage)
 	music_id = track
-	# Keep the same playhead from the title through every game state.
-	if music.stream == null:
-		var theme := preload("res://assets/audio/music1.mp3") as AudioStreamMP3
-		theme.loop = true
-		music.stream = theme
-		music.play()
+	var path := "res://assets/audio/menu.ogg"
+	match track:
+		"menu":
+			path = "res://assets/audio/menu.ogg"
+		"win":
+			path = "res://assets/audio/win.ogg"
+		"over":
+			path = "res://assets/audio/over.ogg"
+		_:
+			if track.begins_with("boss") or track.begins_with("stage"):
+				path = "res://assets/audio/%s.ogg" % track
+	var stream: AudioStream = load(path)
+	if stream is AudioStreamOggVorbis:
+		stream.loop = true
+	elif stream is AudioStreamMP3:
+		stream.loop = true
+	music.stream = stream
+	var base := T.MUSIC_DB
+	if track.begins_with("boss"):
+		base += 1.5
+	elif track.begins_with("stage"):
+		base += 0.5
+	elif track == "menu":
+		base += 1.0
+	music.volume_db = base
+	music.play()
 
 func footstep() -> void:
 	var speaker: AudioStreamPlayer = voice[voice_cursor % (voice.size()-2)]

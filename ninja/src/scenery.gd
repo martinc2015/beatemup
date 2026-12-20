@@ -77,18 +77,23 @@ func scroll(origin: Vector2) -> void:
 	trim.position = Vector2(-origin.x*0.63,-origin.y*0.72-2)
 
 func paint_sky() -> void:
-	sky.draw_texture_rect(art[0],Rect2(-4,-3,art[3]+8,161),false)
-	# distant silhouettes for depth
-	var col := Color(0.05,0.06,0.10,0.28)
-	if sector == 0: col = Color(0.16,0.10,0.08,0.22)
-	if sector == 1: col = Color(0.05,0.10,0.06,0.25)
-	if sector == 2: col = Color(0.06,0.08,0.16,0.28)
-	if sector == 3: col = Color(0.12,0.07,0.16,0.24)
+	var tex: Texture2D = art[0]
+	var w := float(art[3]) + 8.0
+	var h := w * tex.get_height() / maxf(1.0, float(tex.get_width()))
+	# Anchor to horizon to avoid squashing (source of flat/blocky look).
+	var top := 156.0 - h
+	sky.draw_texture_rect(tex, Rect2(-4, top, w, h), false)
+	# Distant silhouettes for depth (kept subtle; panorama carries detail).
+	var col := Color(0.05,0.06,0.10,0.18)
+	if sector == 0: col = Color(0.16,0.10,0.08,0.14)
+	if sector == 1: col = Color(0.05,0.10,0.06,0.16)
+	if sector == 2: col = Color(0.06,0.08,0.16,0.18)
+	if sector == 3: col = Color(0.12,0.07,0.16,0.16)
 	for i in range(18):
 		var x := i * 240.0
-		var h := 28.0 + fmod(i*37.0, 34.0)
-		var w := 180.0 + fmod(i*53.0, 80.0)
-		sky.draw_colored_polygon(PackedVector2Array([Vector2(x,150),Vector2(x+w*0.3,150-h),Vector2(x+w*0.7,150-h*0.6),Vector2(x+w,150)]), col)
+		var sh := 28.0 + fmod(i*37.0, 34.0)
+		var sw := 180.0 + fmod(i*53.0, 80.0)
+		sky.draw_colored_polygon(PackedVector2Array([Vector2(x,150),Vector2(x+sw*0.3,150-sh),Vector2(x+sw*0.7,150-sh*0.6),Vector2(x+sw,150)]), col)
 
 func paint_floor() -> void:
 	var x := -6.0
@@ -281,16 +286,16 @@ func paint_mid() -> void:
 	# Atmospheric distant ridge: soft, low-contrast depth between sky and floor.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3100 + sector
-	var col: Color = [Color("#2a1d22"),Color("#12261d"),Color("#141a30"),Color("#241a2a")][sector]
-	col.a = 0.16
+	var col: Color = [Color("#3a2a24"),Color("#12261d"),Color("#141a30"),Color("#241a2a")][sector]
+	col.a = 0.10 if sector == 0 else 0.14
 	var x := -40.0
 	while x < length*0.5+360.0:
-		var w := rng.randf_range(110,210)
-		var h := rng.randf_range(12,42)
+		var w := rng.randf_range(130,240)
+		var h := rng.randf_range(10,30) if sector == 0 else rng.randf_range(12,42)
 		mid.draw_colored_polygon(PackedVector2Array([
-			Vector2(x,156),Vector2(x+w*0.25,156-h),Vector2(x+w*0.55,156-h*0.7),
-			Vector2(x+w*0.8,156-h*1.15),Vector2(x+w,156)]), col)
+			Vector2(x,156),Vector2(x+w*0.25,156-h),Vector2(x+w*0.55,156-h*0.68),
+			Vector2(x+w*0.82,156-h*0.92),Vector2(x+w,156)]), col)
 		if sector == 2 or sector == 3:
 			var sx := x + w*rng.randf_range(0.2,0.8)
-			mid.draw_line(Vector2(sx,156),Vector2(sx,156-h-rng.randf_range(14,34)),Color(col,0.5),2)
-		x += w*0.72 + rng.randf_range(20,70)
+			mid.draw_line(Vector2(sx,156),Vector2(sx,156-h-rng.randf_range(10,24)),Color(col,0.35),1.5)
+		x += w*0.78 + rng.randf_range(28,80)
