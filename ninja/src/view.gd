@@ -34,6 +34,18 @@ const CONTROL_ROWS := [
 	["Cambiar FPS / pantalla / audio", "F10 / F11 / M"],
 	["Navegar el menú y la pausa", "Tab o flechas · Enter para elegir"],
 ]
+const MOBILE_CONTROL_ROWS := [
+	["Moverse / cambiar de carril", "Joystick izquierdo"],
+	["Correr", "Doble toque lateral y sostené"],
+	["Atacar con katana", "B · también en el aire"],
+	["Saltar", "A"],
+	["Esquivar", "Y"],
+	["Lanzar shuriken", "X"],
+	["Usar técnica", "Botón TÉCNICA"],
+	["Levantar un objeto", "RECOGER cuando aparece"],
+	["Pausar", "Botón superior derecho"],
+]
+const MOBILE_ZOOM_PIVOT := Vector2(320, 307)
 const NIGHT = Color("#151724")
 const INK = Color("#181629")
 const PAPER = Color("#fff0ce")
@@ -52,6 +64,12 @@ var menu_focus := -1
 var width_cache: Dictionary = {}
 var grade_rect: ColorRect
 var pointer := Vector2(-100,-100)
+var mobile_zoom := 1.0
+var mobile_world_camera: Camera2D
+var mobile_window: JavaScriptObject
+var portrait_dock := false
+var portrait_top := 0.0
+var portrait_height := 360.0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -61,7 +79,14 @@ func _ready() -> void:
 	small.font_weight = 700
 	if background:
 		set_process_input(false)
+		if game.mobile_mode:
+			mobile_world_camera = game.get_node("Camara") as Camera2D
+			if OS.has_feature("web"):
+				mobile_window = JavaScriptBridge.get_interface("window")
+		else:
+			set_process(false)
 	else:
+		set_process(false)
 		grade_rect = ColorRect.new()
 		grade_rect.position = Vector2.ZERO
 		grade_rect.size = Vector2(640,360)
@@ -72,6 +97,51 @@ func _ready() -> void:
 		grade_mat.set_shader_parameter("vignette_strength",0.9)
 		grade_mat.set_shader_parameter("grain_amount",0.03)
 		add_child(grade_rect)
+
+func _process(delta: float) -> void:
+	# Mobile only: zoom on the arena, never the menus, HUD, touch controls or collision space.
+	if mobile_world_camera == null or not is_instance_valid(game.hero):
+		return
+	var phone_portrait: bool
+	if mobile_window != null:
+		phone_portrait = float(mobile_window.innerHeight) > float(mobile_window.innerWidth)
+	else:
+		var screen := DisplayServer.window_get_size()
+		phone_portrait = screen.y > screen.x
+	var stretch := Window.CONTENT_SCALE_ASPECT_EXPAND if phone_portrait else Window.CONTENT_SCALE_ASPECT_KEEP
+	if get_window().content_scale_aspect != stretch:
+		get_window().content_scale_aspect = stretch
+	var room := get_viewport_rect().size
+	var dock := phone_portrait and room.y >= 660.0
+	var top := floorf((room.y - 650.0) * 0.43) if dock else 0.0
+	if portrait_dock != dock or portrait_top != top or portrait_height != room.y:
+		portrait_dock = dock
+		portrait_top = top
+		portrait_height = room.y
+		game.view.position = Vector2(0.0, top)
+		game.view.portrait_dock = dock
+		game.view.portrait_top = top
+		game.view.portrait_height = room.y
+		if is_instance_valid(game.mobile_controls):
+			game.mobile_controls.set_portrait_dock(top if dock else -1.0)
+	var space: float = game.hero.position.x - game.camera_x
+	var margin := minf(space, 640.0 - space)
+	for enemy in game.enemies:
+		if is_instance_valid(enemy) and enemy.health > 0:
+			var x: float = enemy.position.x - game.camera_x
+			margin = minf(margin, minf(x, 640.0 - x))
+	# Unzoom near the edges so off-screen arrivals and arena boundaries stay legible.
+	var goal := 1.0 + 0.14 * smoothstep(26.0, 86.0, margin)
+	if game.mode in ["title", "sectors", "controls", "options"]:
+		goal = 1.0
+	mobile_zoom = lerpf(mobile_zoom, goal, 1.0 - exp(-11.0 * delta))
+	var scale2 := Vector2.ONE * mobile_zoom
+	mobile_world_camera.zoom = scale2
+	mobile_world_camera.offset = (MOBILE_ZOOM_PIVOT - Vector2(320, 180)) * (1.0 - 1.0 / mobile_zoom)
+	if dock:
+		mobile_world_camera.offset.y += (room.y * 0.5 - 180.0 - top) / mobile_zoom
+	(get_parent() as CanvasLayer).transform = Transform2D(0.0, scale2, 0.0,
+		MOBILE_ZOOM_PIVOT * (1.0 - mobile_zoom) + Vector2(0.0, top))
 
 func _input(event: InputEvent) -> void:
 	if background:
@@ -117,6 +187,11 @@ func _draw() -> void:
 		button_mode = game.mode
 		menu_focus = -1
 	buttons.clear()
+	if portrait_dock:
+		# Letterbox belongs to the mobile presentation, not the combat world.
+		block(0, -portrait_top, 640, portrait_top, Color("#091420"))
+		block(0, 360, 640, portrait_height - portrait_top - 360, Color("#091420"))
+		block(0, 360, 640, 2, Color("#405568"))
 	if grade_rect != null and not background:
 		grade_rect.visible = game.quality == 2
 	if game.mode == "title":
@@ -131,7 +206,12 @@ func _draw() -> void:
 	if game.mode == "controls":
 		draw_controls()
 		return
+	if game.mobile_mode:
+		var zoom: float = game.world.get_child(0).mobile_zoom
+		draw_set_transform(MOBILE_ZOOM_PIVOT * (1.0 - zoom), 0.0, Vector2.ONE * zoom)
 	draw_world_fx()
+	if game.mobile_mode:
+		draw_set_transform(Vector2.ZERO)
 	draw_texture(VIGNETTE,Vector2.ZERO,Color(1,1,1,0.38))
 	# grano de textura retirado: lo provee el shader de grado (iteracion 99)
 	if game.mode == "play" and game.hero.health <= 3 and game.hero.health > 0:
@@ -422,6 +502,9 @@ func draw_star(point: Vector2, radius: float, phase: float, color: Color) -> voi
 	draw_circle(point,1.3,INK)
 
 func draw_hud() -> void:
+	if game.mobile_mode:
+		draw_mobile_hud()
+		return
 	var top := 360-T.HUD_HEIGHT
 	block(0,top,640,T.HUD_HEIGHT,NIGHT)
 	block(0,top,640,1,TEAL)
@@ -468,6 +551,36 @@ func draw_hud() -> void:
 			return
 	center(game.NAMES[game.stage],325,top+23,13,MINT,true)
 
+func draw_mobile_hud() -> void:
+	var top := 360 - T.HUD_HEIGHT
+	block(0, top, 640, T.HUD_HEIGHT, NIGHT)
+	block(0, top, 640, 2, TEAL)
+	text("REN", Vector2(14, top + 17), 15, PAPER, true)
+	text("×%d" % game.bank, Vector2(59, top + 17), 14, WARM, true)
+	for i in range(T.PLAY_HEALTH):
+		block(14 + i * 13, top + 23, 10, 10,
+			WARM if i < game.hero.health and i < 3 else (MINT if i < game.hero.health else Color("#283b47")))
+	block(14, top + 37, 128, 4, Color("#383344"))
+	block(14, top + 37, game.focus * 1.28, 4, Color("#ffd78d") if game.focus >= T.FOCUS_COST else Color("#9279a8"))
+	draw_star(Vector2(172, top + 24), 8, .22, MINT)
+	text("%d" % game.stars, Vector2(185, top + 30), 17, PAPER, true)
+	var boss_up := false
+	for enemy in game.enemies:
+		if enemy.role == "boss" and enemy.health > 0:
+			text(game.BOSSES[game.stage], Vector2(222, top + 19), 12, WARM, true)
+			block(222, top + 27, 190, 6, Color("#4f4047"))
+			block(222, top + 27, 190.0 * enemy.health / enemy.max_health, 6, WARM)
+			boss_up = true
+			break
+	if not boss_up:
+		center(game.NAMES[game.stage], 326, top + 28, 13, MINT, true)
+	text("PUNTOS", Vector2(448, top + 15), 12, SOFT, true)
+	text("%08d" % game.score, Vector2(445, top + 37), 20, PAPER, true)
+	text("SECTOR %d/4" % (game.stage + 1), Vector2(557, top + 17), 12, SOFT, true)
+	for i in range(4):
+		block(557 + i * 17, top + 25, 13, 6, MINT if i < game.wave else (WARM if i == game.wave and game.active else Color("#383340")))
+	block(557, top + 36, 64.0 * clampf(game.hero.position.x / game.stage_width(), 0.0, 1.0), 4, TEAL)
+
 func draw_prompts() -> void:
 	if game.banner > 0:
 		var boss: bool = game.active and game.wave == 3
@@ -501,6 +614,15 @@ func draw_title() -> void:
 	block(34, 50, 42, 2, WARM)
 	text("SOMBRA", Vector2(32, 100), 56, PAPER, true)
 	text("DEL ECLIPSE", Vector2(35, 139), 37, WARM, true)
+	if game.mobile_mode:
+		button(Rect2(35, 148, 289, 48), "Jugar", game.begin, true)
+		button(Rect2(35, 206, 91, 36), "Sectores", game.open_sectors)
+		button(Rect2(134, 206, 91, 36), "Controles", game.open_submenu.bind("controls"))
+		button(Rect2(233, 206, 91, 36), "Opciones", game.open_submenu.bind("options"))
+		button(Rect2(35, 255, 141, 35), "Sombra veloz", game.set_style.bind(0), game.hero_style == 0)
+		button(Rect2(183, 255, 141, 35), "Eclipse pesado", game.set_style.bind(1), game.hero_style == 1)
+		text("RÉCORD %08d" % game.best, Vector2(36, 317), 12, MINT)
+		return
 	button(Rect2(35, 153, 264, 34), "Jugar", game.begin, true)
 
 	button(Rect2(35, 194, 82, 27), "Sectores", game.open_sectors)
@@ -540,6 +662,16 @@ func draw_controls() -> void:
 	block(24,65,592,260,Color("#101c28ec"))
 	outline(24,65,592,260,Color("#78929d"))
 	text("ACCIÓN", Vector2(40,85), 11, WARM, true)
+	if game.mobile_mode:
+		text("MANDO TÁCTIL", Vector2(315, 85), 13, WARM, true)
+		for index in MOBILE_CONTROL_ROWS.size():
+			var row: Array = MOBILE_CONTROL_ROWS[index]
+			var y := 93.0 + 25.0 * index
+			if index % 2 == 0:
+				block(32, y, 576, 25, Color("#233442"))
+			text(row[0], Vector2(40, y + 17), 15, PAPER)
+			text(row[1], Vector2(315, y + 17), 15, MINT)
+		return
 	text("TECLAS", Vector2(288,85), 11, WARM, true)
 	for index in CONTROL_ROWS.size():
 		var row: Array = CONTROL_ROWS[index]

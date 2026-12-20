@@ -4,6 +4,7 @@ const T = preload("res://src/tuning.gd")
 const Fighter = preload("res://src/fighter.gd")
 const View = preload("res://src/view.gd")
 const Routes = preload("res://src/routes.gd")
+const MobileControls = preload("res://src/mobile_controls.gd")
 const NAMES = ["PASO DE LOS FAROLES", "BOSQUE DE LA CENIZA", "TEJADOS DE LA TORMENTA", "SANTUARIO DEL ECLIPSE"]
 const BOSSES = ["GUARDIÁN DE BRONCE", "LA SOMBRA DEL BOSQUE", "MUJIN DE LA TORMENTA", "REGENTE DEL ECLIPSE"]
 const WINDOW_SIZES := [Vector2i(1152,648), Vector2i(1280,720), Vector2i(1920,1080), Vector2i(800,450)]
@@ -21,6 +22,8 @@ var hero
 var world: CanvasLayer
 var actors: Node2D
 var view: Node2D
+var mobile_mode := false
+var mobile_controls: Node2D
 var camera_x := 0.0
 var stage := 0
 var wave := 0
@@ -96,6 +99,10 @@ var attack_area := RectangleShape2D.new()
 var attack_query := PhysicsShapeQueryParameters2D.new()
 
 func _ready() -> void:
+	mobile_mode = MobileControls.mobile_device()
+	if mobile_mode:
+		Input.emulate_mouse_from_touch = false
+		Input.emulate_touch_from_mouse = false
 	Engine.max_fps = fps_limit
 	fullscreen = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -125,6 +132,13 @@ func _ready() -> void:
 	view = View.new()
 	view.game = self
 	$Interfaz.add_child(view)
+	if mobile_mode:
+		var controls_layer := CanvasLayer.new()
+		controls_layer.layer = 25
+		add_child(controls_layer)
+		mobile_controls = MobileControls.new()
+		mobile_controls.game = self
+		controls_layer.add_child(mobile_controls)
 	build_audio()
 	make_lantern_lights()
 	make_ambient_motes()
@@ -218,6 +232,8 @@ func bind(action: String, keys: Array) -> void:
 		InputMap.action_add_event(action,event)
 
 func clear_input() -> void:
+	if is_instance_valid(mobile_controls):
+		mobile_controls.reset_touch()
 	actions.clear()
 	run_direction = 0
 	last_run_tap = 0
@@ -231,6 +247,9 @@ func _notification(what: int) -> void:
 		clear_input()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(mobile_controls) and mobile_controls.handle_event(event):
+		get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventKey or event.keycode == KEY_NONE:
 		return
 	var missing_scan: bool = event.physical_keycode == KEY_NONE
@@ -317,6 +336,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if mode in ["pause","over","win"]:
 					begin()
+
+func movement_axis() -> Vector2:
+	var axis := Input.get_vector("left","right","up","down")
+	if is_instance_valid(mobile_controls) and not mobile_controls.direction.is_zero_approx():
+		return mobile_controls.direction
+	return axis
+
+func effective_run_direction() -> int:
+	if is_instance_valid(mobile_controls) and not mobile_controls.direction.is_zero_approx():
+		return mobile_controls.running
+	return run_direction
 
 func update_run(direction: int, pressed: bool) -> void:
 	if not pressed:

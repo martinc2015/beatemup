@@ -199,17 +199,21 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
+		const onProgress = function (current, total) {
+			if (current > 0 && total > 0) {
+				statusProgress.value = current;
+				statusProgress.max = total;
+			} else {
+				statusProgress.removeAttribute('value');
+				statusProgress.removeAttribute('max');
+			}
+		};
+		const mobile = /android|iphone|ipod|ipad/i.test(navigator.userAgent) ||
+			(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+		const loading = mobile
+			? import("./mobile-loader.js?v=1").then(loader => loader.startMobile(engine, GODOT_CONFIG, onProgress))
+			: engine.startGame({onProgress});
+		loading.then(() => {
 			setStatusMode('hidden');
 		}, displayFailureNotice);
 	}

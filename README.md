@@ -1,6 +1,6 @@
 # Sombra del Eclipse
 
-Juego de combate lateral para teclado. [Jugar en GitHub Pages](https://martinc2015.github.io/beatemup/).
+Juego de combate lateral para teclado en PC y mando táctil en celular. [Jugar en GitHub Pages](https://martinc2015.github.io/beatemup/).
 
 ## Archivos del repositorio
 
@@ -11,9 +11,10 @@ Juego de combate lateral para teclado. [Jugar en GitHub Pages](https://martinc20
 ## Editar y publicar
 
 1. Importá `ninja/project.godot` en Godot 4.7.2 con las plantillas de exportación de esa versión.
-2. Exportá con el preset **Web** a `docs/index.html`. Conservá juntos los archivos generados.
-3. Hacé commit y push con Git. Los archivos del juego superan el límite de la carga desde el navegador.
-4. En **Settings → Pages**, seleccioná **Deploy from a branch**, rama **main**, carpeta **/docs**.
+2. Para una actualización solo móvil, exportá con el preset **Web** a una carpeta temporal. **No sobrescribas `docs/index.html` ni `docs/index.pck`**. El pack de escritorio se conserva tal cual.
+3. Generá el delta con `python dev/mobile/build_delta.py docs/index.pck /ruta/a/la/exportacion/index.pck docs/mobile-v1.delta`. Si cambiás la versión móvil, usá un nombre de archivo nuevo y ajustá la llamada a `startMobile` para evitar cachés. Probá escritorio, celular vertical y horizontal antes del push. Para una actualización de escritorio, exportá y copiá sus recursos, conservando la carga móvil en el HTML y regenerando el delta sobre el nuevo pack base.
+4. Hacé commit y push con Git. Los archivos del juego superan el límite de la carga desde el navegador.
+5. En **Settings → Pages**, seleccioná **Deploy from a branch**, rama **main**, carpeta **/docs**.
 
 Para probar localmente, ejecutá `python -m http.server 8000 --directory docs` desde la raíz y abrí `http://localhost:8000/`.
 

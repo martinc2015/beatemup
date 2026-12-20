@@ -246,7 +246,7 @@ func hero_action(action: String) -> void:
 	if state in ["hurt","down"]:
 		return
 	if action == "dodge" and dodge_timer <= 0 and state in ["idle","walk","attack","land","jump"]:
-		var move := Input.get_vector("left","right","up","down")
+		var move: Vector2 = world.movement_axis()
 		dodge_direction = move if not move.is_zero_approx() else Vector2(facing,0)
 		if absf(move.x)>0.1:
 			facing = signf(move.x)
@@ -286,13 +286,14 @@ func hero_action(action: String) -> void:
 		set_state("cast")
 
 func hero_step(dt: float) -> void:
-	var motion: Vector2 = Input.get_vector("left","right","up","down")
+	var motion: Vector2 = world.movement_axis()
 	var target := Vector2(motion.x, motion.y * T.DEPTH_SPEED) * T.SPEED * (1.14 if world.hero_style == 0 else (0.92 if world.hero_style == 1 else 1.0))
 	if state in ["idle","walk","jump"]:
 		if absf(motion.x) > 0.01:
 			facing = signf(motion.x)
 		if altitude <= 0 and lift == 0:
-			if world.run_direction != 0 and world.run_direction == signf(motion.x):
+			var sprint: int = world.effective_run_direction()
+			if sprint != 0 and sprint == signf(motion.x):
 				target.x *= T.RUN_MULTIPLIER
 			var next := "walk" if not motion.is_zero_approx() else "idle"
 			if next != state:
