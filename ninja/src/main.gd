@@ -101,6 +101,7 @@ var last_tick := -1
 var _redraw_accum := 0.0
 var boss_move: Dictionary = {}
 var effect_budget := 0
+var sound_budget := 0
 var previous_camera := 0.0
 var render_origin := Vector2.ZERO
 var last_mode := ""
@@ -634,17 +635,19 @@ func _process(dt: float) -> void:
 		impact.x = sin(combat_clock * 84.0) * shake
 		impact.y = cos(combat_clock * 62.0) * shake * 0.34
 	var origin := Vector2(scroll,0)-impact
-	if render_origin != origin:
+	var origin_changed := render_origin != origin
+	if origin_changed:
 		$Camara.position = origin + Vector2(320,180)
 		$Camara.force_update_scroll()
 		render_origin = origin
 		scenery.scroll(origin)
 		ambient_motes.position = Vector2(scroll+320,205)
-	if refresh and (changed or mode == "play"):
+	if refresh and (changed or (mode == "play" and (origin_changed or tick % 2 == 0))):
 		panorama.queue_redraw()
 
 func _physics_process(dt: float) -> void:
 	effect_budget = 0
+	sound_budget = 0
 	previous_camera = camera_x
 	if mode == "clear":
 		terminal_clock += dt
@@ -815,6 +818,8 @@ func step_world(dt: float) -> void:
 		visuals[i].life -= dt
 		if visuals[i].life <= 0:
 			visuals.remove_at(i)
+	if visuals.size() > 48:
+		visuals = visuals.slice(visuals.size()-48, visuals.size())
 	for pack in loot:
 		pack.clock += dt
 		pack.p = Vector2(clampf(pack.p.x,20,stage_width()-25),clampf(pack.p.y,T.FLOOR_TOP,floor_limit(pack.p.x)))
@@ -928,16 +933,20 @@ func can_attack(enemy) -> bool:
 	return count < T.ACTORS_PER_ATTACK and (enemy.role != "ranger" or shot_count == 0)
 
 func separation(enemy) -> Vector2:
+	if enemies.size() <= 1:
+		return Vector2.ZERO
 	var force := Vector2.ZERO
 	for other in enemies:
 		if other == enemy or other.state in ["down","enter"]:
 			continue
 		var delta: Vector2 = enemy.position-other.position
-		if absf(delta.x) < 27 and absf(delta.y) < 20:
-			var side := signf(delta.y) if absf(delta.y) > 1 else float(enemy.retreat)
-			force.y += side * (52.0-absf(delta.y)*1.9)
-			force.x += signf(delta.x)*8
-	return force.limit_length(51)
+		var ax := absf(delta.x)
+		var ay := absf(delta.y)
+		if ax < 27.0 and ay < 20.0:
+			var side := signf(delta.y) if ay > 1.0 else float(enemy.retreat)
+			force.y += side * (52.0-ay*1.9)
+			force.x += signf(delta.x)*8.0
+	return force.limit_length(51.0)
 
 func strike(attacker, reach: float, lane: float, damage: int, force: float, kind: String) -> int:
 	if attacker.role != "hero" and hero.health <= 0:
@@ -1325,23 +1334,23 @@ func particles(point: Vector2, color: Color, count: int) -> void:
 			return
 		emitter = CPUParticles2D.new()
 		emitter.emitting = false
+		emitter.lifetime = 0.28
+		emitter.one_shot = true
+		emitter.explosiveness = 0.94
+		emitter.local_coords = true
+		emitter.direction = Vector2.UP
+		emitter.spread = 145
+		emitter.gravity = Vector2(0,145)
+		emitter.initial_velocity_min = 29
+		emitter.initial_velocity_max = 98
+		emitter.scale_amount_min = 1.0
+		emitter.scale_amount_max = 3.0
 		$Efectos.add_child(emitter)
 		emitters.append(emitter)
 		emitter.finished.connect(release_emitter.bind(emitter))
 	emitter.set_meta("busy",true)
 	emitter.position = point
 	emitter.amount = count
-	emitter.lifetime = 0.28
-	emitter.one_shot = true
-	emitter.explosiveness = 0.94
-	emitter.local_coords = true
-	emitter.direction = Vector2.UP
-	emitter.spread = 145
-	emitter.gravity = Vector2(0,145)
-	emitter.initial_velocity_min = 29
-	emitter.initial_velocity_max = 98
-	emitter.scale_amount_min = 1.0
-	emitter.scale_amount_max = 3.0
 	emitter.color = color
 	emitter.restart()
 	emitter.emitting = true
@@ -1490,6 +1499,9 @@ func footstep() -> void:
 
 func sound(key: String) -> void:
 	if not clips.has(key):
+		return
+	sound_budget += 1
+	if sound_budget > 6 and not (key in ["clear","warning","boss","pickup"]):
 		return
 	var speaker: AudioStreamPlayer
 	if key in ["warning","trap","boss"]:

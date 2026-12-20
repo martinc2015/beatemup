@@ -43,6 +43,8 @@ const MOBILE_CONTROL_ROWS := [
 	["Pausar", "Botón superior derecho"],
 ]
 const MOBILE_ZOOM_PIVOT := Vector2(320, 307)
+const STAGE_TINTS := [Vector3(1.02,0.95,0.88), Vector3(0.86,1.02,0.90), Vector3(0.84,0.90,1.08), Vector3(0.98,0.86,1.06)]
+const GRADE_TINTS := [Color(0.98,0.80,0.72,0.055),Color(0.72,0.96,0.86,0.055),Color(0.70,0.80,1.0,0.065),Color(0.86,0.72,1.0,0.06)]
 const NIGHT = Color("#151724")
 const INK = Color("#181629")
 const PAPER = Color("#fff0ce")
@@ -69,6 +71,9 @@ var portrait_top := 0.0
 var portrait_height := 360.0
 var portrait_scale_y := 1.0
 var rain := PackedVector2Array()
+var _last_tint := Vector3.ZERO
+var _last_pulse := -1.0
+var _last_scan := -1.0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -188,19 +193,22 @@ func _draw() -> void:
 	if background:
 		draw_scene()
 		return
-	if grade_rect and grade_rect.material is ShaderMaterial:
+	if grade_rect and grade_rect.material is ShaderMaterial and game.effective_quality > 0:
 		var mat := grade_rect.material as ShaderMaterial
-		var tints := [Vector3(1.02,0.95,0.88), Vector3(0.86,1.02,0.90), Vector3(0.84,0.90,1.08), Vector3(0.98,0.86,1.06)]
-		mat.set_shader_parameter("tint", tints[clampi(game.stage,0,3)])
+		var tint_v: Vector3 = STAGE_TINTS[clampi(game.stage,0,3)]
 		var pulse := 0.0
-		if game.effective_quality > 0 and game.mode == "play" and game.hero and game.hero.health <= 3:
-			pulse = 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
-		if game.effective_quality > 0:
-			for enemy in game.enemies:
-				if enemy.role == "boss" and enemy.health > 0:
-					pulse = maxf(pulse, 0.12 + 0.06 * (enemy.boss_phase - 1))
-		mat.set_shader_parameter("pulse", pulse)
-		mat.set_shader_parameter("scanline", 0.08 if game.effective_quality == 2 else (0.02 if game.effective_quality == 1 else 0.0))
+		if game.mode == "play" and game.hero and game.hero.health <= 3:
+			pulse = 0.35 + 0.15 * sin(game.combat_clock*6.0)
+		for enemy in game.enemies:
+			if enemy.role == "boss" and enemy.health > 0:
+				pulse = maxf(pulse, 0.12 + 0.06 * (enemy.boss_phase - 1))
+		if tint_v != _last_tint:
+			mat.set_shader_parameter("tint", tint_v); _last_tint = tint_v
+		if absf(pulse - _last_pulse) > 0.01:
+			mat.set_shader_parameter("pulse", pulse); _last_pulse = pulse
+		var scan := 0.08 if game.effective_quality == 2 else 0.02
+		if scan != _last_scan:
+			mat.set_shader_parameter("scanline", scan); _last_scan = scan
 	if button_mode != game.mode:
 		button_mode = game.mode
 		menu_focus = -1
@@ -240,8 +248,7 @@ func _draw() -> void:
 		block(0,313,640,3,Color(1.0,0.25,0.2,low_pulse))
 		block(0,44,3,272,Color(1.0,0.25,0.2,low_pulse))
 		block(637,44,3,272,Color(1.0,0.25,0.2,low_pulse))
-	var grade_tint: Color = [Color(0.98,0.80,0.72,0.055),Color(0.72,0.96,0.86,0.055),Color(0.70,0.80,1.0,0.065),Color(0.86,0.72,1.0,0.06)][game.stage]
-	block(0,0,640,316,grade_tint)
+	block(0,0,640,316,GRADE_TINTS[game.stage])
 	if game.stage == 2 and game.mode == "play":
 		var flash_wave := sin(game.combat_clock*3.7)*sin(game.combat_clock*9.1+1.3)
 		if flash_wave > 0.94:
@@ -640,9 +647,10 @@ func draw_blade(p: Vector2, fx: Dictionary, f: float) -> void:
 
 func draw_star(point: Vector2, radius: float, phase: float, color: Color) -> void:
 	var shape := PackedVector2Array()
+	shape.resize(12)
 	for index in range(12):
-		var a := phase+index*TAU/12
-		shape.append(point+Vector2.from_angle(a) * (radius if index%3 == 0 else radius*0.39))
+		var a := phase+index*TAU/12.0
+		shape[index] = point+Vector2(cos(a),sin(a)) * (radius if index%3 == 0 else radius*0.39)
 	draw_colored_polygon(shape,color)
 	draw_circle(point,1.3,INK)
 
@@ -712,7 +720,7 @@ func draw_hud() -> void:
 		meter(235,top+24,181,9,float(enemy.health)/enemy.max_health,PAPER if enemy.flash > 0 else Color("#ec6258"))
 		for i in [0.333,0.5,0.667]:
 			block(235+181*i,top+24,1,9,INK)
-		if enemy.eclipse_phase:
+		if enemy.eclipse_phase and game.effective_quality > 0:
 			draw_arc(Vector2(416, top+20), 6, 0, TAU, 14, Color(WARM, 0.35 + 0.15*sin(game.combat_clock*8.0)), 1.2, true)
 		return
 	center(game.NAMES[game.stage],326,top+20,12,PAPER,true)

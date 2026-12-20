@@ -669,7 +669,10 @@ func _draw() -> void:
 		return
 	var contact := 1.0 - minf(altitude * 0.009, 0.57)
 	var width := (31.0 if role == "boss" else (23.0 if role == "heavy" else 19.0)) * contact
-	draw_texture_rect(world.scenery.soft,Rect2(-width*1.5,-5-elevation,width*3,12),false,Color(0.04,0.035,0.09,0.66*contact))
+	if world.effective_quality == 0:
+		draw_rect(Rect2(-width,-2-elevation,width*2,4),Color(0.04,0.035,0.09,0.45*contact))
+	else:
+		draw_texture_rect(world.scenery.soft,Rect2(-width*1.5,-5-elevation,width*3,12),false,Color(0.04,0.035,0.09,0.66*contact))
 	if display_health > 0:
 		var y := -elevation-altitude-76.0*art_scale()/0.36
 		var opacity := minf(1,display_health*5.0)
@@ -677,8 +680,10 @@ func _draw() -> void:
 		draw_rect(Rect2(-12,y+1,24.0*health/max_health,2),Color(Color("#ff9a72"),opacity))
 	if role == "boss":
 		var aura := Color("#bf8de4") if eclipse_phase else (Color("#ff9b6e") if reinforced else Color("#ffd29b"))
+		var q: int = world.effective_quality
 		draw_circle(Vector2(0,-38),36+6*sin(clock*14.0),Color(aura,0.13))
-		draw_arc(Vector2(0,-38),42+5*sin(clock*14.0),0,TAU,26,Color(aura,0.35),1)
+		if q > 0:
+			draw_arc(Vector2(0,-38),42+5*sin(clock*14.0),0,TAU,18 if q==1 else 26,Color(aura,0.35),1)
 	if state == "tell":
 		var t := clampf(clock/(T.BOSS_WINDUP if role == "boss" else T.ENEMY_WINDUP),0,1)
 		var tell_col := Color(1,0.51,0.27)

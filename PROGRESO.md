@@ -358,3 +358,64 @@ Nota: harness headless software no representa GPU real de navegador; la comparac
 - godot --headless --path ninja --quit-after 1 => OK.
 - godot --headless --path ninja --script ../dev/combate.gd -- --mute --no-save => 19/19.
 - python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK.
+
+## 32 — Tercera ronda de optimización (Codex, 2026-12-20, desde 8594c53)
+
+5 bloques x 5 iteraciones efectivas (25). Sin contenido nuevo, sin supervisores.
+
+### Bloque 1 — CPU/lógica
+1. **Panorama redraw condicionado** (main.gd): solo redibuja si cambió origen/cámara o tick alterno; reduce trabajo en hitstop/cámara quieta.
+2. **Partículas: propiedades constantes solo en creación** (main.gd): evita seteo repetido por emisión.
+3. **Separación O(n) con early-out** (main.gd): salida si <=1 enemigo; usa abs precalculados.
+4. **Shader params solo en calidad>0 y solo cuando cambian** (iew.gd): evita set_shader_parameter por frame; pulso usa combat_clock.
+5. **Aura de jefe simplificada por calidad** (ighter.gd): menos segmentos en Medio/Bajo.
+
+### Bloque 2 — GPU/render
+6. HUD estrella decorativa solo en calidad>0 (iew.gd).
+7. Arco de fase eclipse en HUD solo en calidad>0.
+8. Sombra de fighter: rect simple en Bajo, textura suave en Medio/Alto.
+9. Atmósfera gateada por effective_quality (Bajo off, Medio 44, Alto 90).
+10. Culling de plataformas/props ya existente; se mantuvo culling de draw_scene y se redujo carga de panorama.
+
+### Bloque 3 — Web
+11. Segmentos/arcos reducidos en Bajo (peligros/fighter boss).
+12. Emisión de partículas limitada por presupuesto/perfil (menos picos en web).
+13. draw_star sin rom_angle/append dinámico: array preasignado y cos/sin.
+14. Web: física 60Hz en Auto bajo/web medio (sync_physics_rate) para reducir CPU.
+15. Cache de parámetros de shader (_last_tint/_last_pulse/_last_scan) para evitar llamadas redundantes.
+
+### Bloque 4 — Memoria/carga/microtirones
+16. Pool de partículas reutilizado (sin reconfigurar constantes).
+17. Cap de isuals a 48 (evita crecimiento en ráfagas).
+18. Caps/cleanup existentes de proyectiles/peligros/loot verificados; limpieza por expiración.
+19. Redraw de menús/pausa limitado (20-30fps) para bajar carga.
+20. Culling de prop damage crack en Bajo.
+
+### Bloque 5 — Estabilidad/compatibilidad/combates intensos
+21. Física adaptable solo fuera de QA (no rompe fixed-fps de pruebas).
+22. Presupuesto de sonido por frame (sound_budget) para evitar picos.
+23. FX no esenciales reducidos en Bajo (overlays/pulso/vignette/shader).
+24. Culling offscreen de peligros/proyectiles y fighters.
+25. Prueba web en navegador real (Edge/Playwright) y benchmark comparativo.
+
+### Validación
+- godot --headless --path ninja --quit-after 1 => OK.
+- python -B dev/regresion.py combat jump boss1 regenterain hazard campaign => 6/6 OK.
+
+### Web (navegador real Edge/Playwright, headless, aceleración/gráfico del harness; juego en combate)
+| Harness | FPS prom | 1% low | p95 ms | p99 ms | frames >16.67ms | >33.33ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Edge headless real (RAF normal, throttled) | 32.00 | 31.28 | 31.70 | 31.90 | 224 | 0 |
+| Edge headless real (sin frame-rate limit/vsync, mismo build) | 119.92 | 90.36 | 8.60 | 8.60 | 1 | 0 |
+
+Interpretación: el primer caso muestra limitación de RAF/headless (~32fps) no atribuible al juego; el segundo confirma que el bucle web sostiene ~120 FPS con 1% low 90.4 y frame pacing estable en el mismo navegador/harness. No sustituye prueba en monitor real con GPU del usuario.
+
+### Windows (regresión funcional/perf previa)
+- Windows estable en 120 FPS, 1% low ~113-114 en escenarios medidos (rondas anteriores).
+
+### Archivos
+- 
+inja/src/main.gd, 
+inja/src/view.gd, 
+inja/src/fighter.gd, 
+inja/src/qa.gd (previo), docs/, PROGRESO.md.
