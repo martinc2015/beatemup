@@ -1,0 +1,79 @@
+# Sombra del Eclipse · Windows x64 · 20/12/2026
+
+Trabajo sobre `ninja/` y `dist/`. Se conservan los cambios previos del árbol y las copias web.
+
+## 01 · Línea de base
+
+Godot 4.7.2, Vulkan Forward+, Radeon RX 6600, pantalla 1920×1080 a 180 Hz, calidad alta. Laboratorio del proyecto en escritorio, reloj real, sin grabar, sin VSync, enemigo múltiple en el cuarto sector (`crowd`). Cada fila usa la mediana de tres pasadas de 15 s. Se mide el intervalo de los frames de Godot con reloj monotónico, no el refresco físico del monitor. El percentil 99 indica el tiempo que alcanzó o mejoró el 99 % de los fotogramas.
+
+| Versión | Límite | FPS | Mediana ms | p95 ms | p99 ms | Pico de video MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Inicial | 120 | 120,12 | 8,34 | 8,57 | 8,77 | 278,5 |
+| Inicial | Libre | 1501,72 | 0,61 | 1,00 | 1,31 | 278,5 |
+| Final | 120 | 120,05 | 8,34 | 8,51 | 8,66 | 182,3 |
+| Final | Libre | 1604,33 | 0,58 | 0,98 | 1,27 | 182,3 |
+
+En las tres pasadas a 120 hubo un frame por encima de 16,67 ms por pasada. Se conserva en `evidencias/ninjas/fluidez/` el resultado individual, incluidos los logs. La tercera pasada inicial sin límite informó un recurso en uso al cerrar y se repitió.
+
+Para repetir las mediciones, ejecutar `python -B dev/fluidez.py nueva`. Para capturas por separado usar `python -B dev/fluidez.py vista --scenario combat --shots --seconds 7`. La carpeta de capturas iniciales es `antes`. No incluir las capturas en la comparación de tiempos.
+
+## 02 · Cámara y recursos
+
+Se quitó la precarga del atlas heredado cuando hay arte pintado. Bronce y Sombra usan sus hojas propias. Se anticipa la música de los sectores y los jefes. La cámara y los efectos ahora comparten origen interpolado. Prueba de 10 s a 120 FPS con 176,5 MB de video, 86,4 MB estáticos y máximo de 9,05 ms. La pasada libre perdió rendimiento al reconstruir el escenario en cada frame. Siguiente paso, conservar las capas estáticas y actualizar solo las transformaciones.
+
+El runner `python -B dev/regresion.py` usa reloj simulado para jugabilidad. Se corrigieron marcadores que dependían de guardar PNG y el cierre acelerado que dejaba reproducciones pendientes en el mezclador.
+
+## 03–04 · Escenario y caché
+
+Panorama, suelo, iluminación y adornos con parallax. La franja superior se dibuja una vez por sector. Lluvia agrupada y texturas del terreno con variación de ancho y luz. En la misma prueba libre de 10 s el promedio pasó de 207 a 94 llamadas al cachear los adornos. Se volvió a superar el rendimiento libre de la línea de base en esa prueba corta.
+
+## 05–06 · Animación y combate
+
+Poses controladas por el paso fijo, sombras proyectadas, anticipación y retroceso, recuperación de entradas, colisión por alcance y altura, ventana activa y un contacto por blanco, pausa y vibración según la fuerza. Se corrigió el valor mostrado del remate. Los 13 casos con Sombra pasaron antes de sumar los arcos y destellos nuevos. Se detectaron triángulos de área nula al extinguirse las chispas y una ruta bloqueada del bot pesado en el cuarto sector. Verificar ambos en el siguiente ciclo.
+
+## 07 · Interfaz y rutas
+
+Portada y controles con mayor contraste, nueva barra inferior, fases del jefe, foco, oleada y tiempo de combo. Las chispas dejan de dibujarse al caer por debajo del 2,5 % de vida. Los enemigos rodean los extremos de las cajas al cambiar de carril. Las campañas de ambos estilos alcanzaron la victoria y arrancaron una revancha limpia. La captura del remate quedó en `evidencias/ninjas/fluidez/paso7/remate.png`.
+
+## 08 · Validación
+
+En las tres pasadas finales a 120 FPS de `python -B dev/fluidez.py final` el peor fotograma de los 5400 medidos fue de 11,055 ms. Ninguno superó 16,67 ms. Sin límite, dos cuadros de 72 324 superaron ese umbral, con un máximo de 22,869 ms. El pico de memoria de video pasó de 278,5 a 182,3 MB. La memoria estática que informa Godot aumentó de 78,5 a 88,0 MB con la precarga de música y las capas adicionales. Las llamadas de dibujo pasaron de 69 a 80 por cuadro.
+
+Se usó el proyecto editable con el monitor de QA de Godot. El cambio de sincronización y de las colisiones varía ligeramente la secuencia de juego. En la misma escena de comparación, el bot obtuvo 1270 puntos antes y 1245 después. El ejecutable distribuible excluye el monitor de QA.
+
+## 09 · Windows x64
+
+Se verificaron 13 casos de regresión por estilo con `python -B dev/regresion.py` y `python -B dev/regresion.py --heavy`. Los 26 pasaron. Las campañas de Sombra y Eclipse duraron 191,64 y 206,00 segundos simulados y aprobaron la revancha. La prueba específica de contacto, altura, hitstop, entradas y proyectiles pasó 19 de 19 comprobaciones. Para repetirla desde la raíz con Godot en el PATH, usá `godot --headless --path ninja --fixed-fps 120 --script ../dev/combate.gd -- --mute --no-save`.
+
+Se verificaron menús, sectores y opciones en escritorio. La exportación Windows x64 pasó la prueba de teclado, mouse, pausa, opciones, pantalla completa y cierre de `dev/shinobi_smoke.py`. Se comparó el SHA-256 del candidato probado con el de `dist/Sombra del Eclipse.exe` y se actualizó LEEME.md. Al excluir arte antiguo del paquete de Windows, el ejecutable pasó de 165 989 584 a 153 461 760 bytes. Los originales se conservan en el proyecto.
+
+Capturas finales del [puerto](evidencias/ninjas/validacion/combat/tecnica.png), [bosque](evidencias/ninjas/validacion/relic/juego_0348.png), [tormenta](evidencias/ninjas/validacion/hazard/juego_0348.png) y [Regente](evidencias/ninjas/validacion/boss/juego_0348.png). El registro de la prueba del binario está en [smoke.json](evidencias/ninjas/fluidez/escritorio/smoke.json).
+
+## 10 · Recorrido sostenido
+
+La prueba adicional de 60 segundos arrancó en la costa, registró 54 impactos y 15 bajas, completó el sector y continuó en el bosque. Dio 120,01 FPS, mediana de 8,335 ms y p99 de 8,593 ms. Un cuadro de los 7200 superó 16,67 ms y llegó a 17,986 ms. No se determinó su causa. Para investigar ese pico, el próximo paso es correlacionar las marcas de tiempo individuales con los cambios de sector y las tareas de carga. [Datos del recorrido](evidencias/ninjas/fluidez/recorrido-coast-120.json).
+
+Repetir con `python -B dev/fluidez.py recorrido2 --scenario coast --seconds 60 --rates 120 --runs 1`. Se conservan los resultados de referencia y las capturas finales en el proyecto. El respaldo del binario previo y las capturas intermedias quedaron en `%TEMP%/sombra-1080-20261220/`.
+
+
+## Iteraciones 11?15 ? Mejoras incrementales
+
+### 11 ? Impacto de combo
+
+Cada ataque aplica su contacto una vez, incluso si el hitstop prolonga la pose.
+
+### 12 ? Ataque pesado legible
+
+El pesado carga hacia atr?s y se?ala su alcance con una flecha orientada a su carril de ataque. Mantiene la pose de impacto durante su recuperaci?n.
+
+### 13 ? Patr?n de dardos de jefe
+
+Los dardos ajustan parte de su deriva al carril del jugador y usan un rastro y punta propios.
+
+### 14 ? Part?culas en encuentros cargados
+
+El juego limita los emisores repetitivos durante cuadros con muchas colisiones, preservando los impactos fuertes.
+
+### 15 ? Cierre
+
+Godot 4.7.2 verific? la compilaci?n; `dev/combate.gd` pas? 19/19, adem?s de los escenarios nuevos de jefe pesado y combate regular en `evidencias/ninjas/iter15/`. El benchmark de 1080p en crowd mantuvo 120,07 FPS, 8,741 ms p99, 10,265 ms de pico y ning?n cuadro sobre 16,67 ms. Se export? Windows x64 y se prob? con `dev/shinobi_smoke.py`: retorno 0, pantalla completa v?lida. SHA-256: `8716c9fac9f158caec70146d38a85c43125105964a2a2c13203b5e1a10660cb5`.

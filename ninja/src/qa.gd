@@ -12,6 +12,9 @@ var scenario := "coast"
 var current := {}
 var count := 0
 var unscaled: Array[float] = []
+var draw_samples := 0
+var draw_total := 0
+var video_peak := 0
 var max_rss := 0
 var max_nodes := 0
 var max_enemies := 0
@@ -361,6 +364,9 @@ func _process(_dt: float) -> void:
 		next_frame_msec = Time.get_ticks_msec()+142
 		clip_frame()
 	if unscaled.size()%45==0:
+		draw_samples += 1
+		draw_total += int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		video_peak = maxi(video_peak, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)))
 		max_rss = maxi(max_rss,OS.get_static_memory_usage())
 		max_nodes = maxi(max_nodes,int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
 		max_enemies = maxi(max_enemies,game.enemies.size())
@@ -397,7 +403,7 @@ func _process(_dt: float) -> void:
 			capture("altitud")
 		if game.stats.secrets > 0:
 			capture("reliquia")
-		if game.hero.state == "attack" and game.hero.combo == 2 and game.hero.clock > 0.08 and game.hero.clock < 0.17:
+		if game.hero.state == "attack" and game.hero.combo == 2 and game.hero.did_hit and game.freeze > 0.0:
 			capture("remate")
 		if bot_style == 7 and scenario == "hazard":
 			for fx in game.visuals:
@@ -713,6 +719,9 @@ func capture(label: String) -> void:
 		"altitude":game.hero.altitude,"mode":game.mode,"state":game.hero.state,"hp":game.hero.health,
 		"enemies":game.enemies.size(),"score":game.score,"second":test_time
 	}
+	# Several tests use these markers even when no PNG is requested.
+	if nocapture:
+		return
 	count += 1
 	await RenderingServer.frame_post_draw
 	var pic := get_viewport().get_texture().get_image()
@@ -796,6 +805,7 @@ func finish() -> void:
 		if interval > 1000.0 / 30.0:
 			over_thirty_three += 1
 	var meta := {"scenario":scenario,"stage":game.stage,"mode":game.mode,"wave":game.wave,
+		"draw_calls_mean":float(draw_total)/maxi(1,draw_samples),"video_bytes_peak":video_peak,
 		"sector_time_s":game.sector_time,"clear_bonus":game.clear_bonus,
 		"audio_length_s":game.music.stream.get_length(),"music_cues":music_seen,"capture_frames":mark_frames,
 		"audio_rate":32000,"audio_position_max_s":highest_music_position,
@@ -808,9 +818,14 @@ func finish() -> void:
 		"frames_over_16_67_ms":over_sixteen,"frames_over_33_33_ms":over_thirty_three,
 		"godot_static_memory_peak_bytes":max_rss,"scene_nodes_peak":max_nodes,
 		"peak_enemies":max_enemies,"stats":game.stats.duplicate(true),"enemies_seen":enemies_seen,
+		"freeze_frame_poses":not nocapture,
 		"captures":shot_points,"problems":bad,"jump_apex_px":jump_apex,"start_x":start_x,
 		"end_x":game.hero.position.x,"window_size":str(DisplayServer.window_get_size()),
 		"renderer":RenderingServer.get_video_adapter_name(),"refresh_hz":DisplayServer.screen_get_refresh_rate()}
+	meta["player_end"] = [str(game.hero.position),game.hero.elevation,game.hero.state]
+	meta["foes_end"] = []
+	for foe in game.enemies:
+		meta.foes_end.append([foe.role,str(foe.position),foe.elevation,foe.state,foe.health])
 	if file:
 		if game.mode == "win" and scenario == "campaign":
 			await get_tree().process_frame
@@ -825,8 +840,15 @@ func finish() -> void:
 				await capture("revancha")
 		file.store_string(JSON.stringify(meta,"  "))
 		file.close()
+	game.set_physics_process(false)
+	game.set_process(false)
 	for player in [game.music, game.air] + game.voice + game.impact_voices:
 		player.stop()
+	# --fixed-fps may run hundreds of ticks within a single audio buffer.
+	if DisplayServer.get_name() == "headless":
+		for i in range(18):
+			OS.delay_msec(12)
+			await get_tree().process_frame
 	await get_tree().create_timer(0.15, true, false, true).timeout
 	get_tree().quit(0 if bad.is_empty() else 14)
 

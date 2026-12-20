@@ -1,0 +1,182 @@
+extends Node2D
+
+# Retained drawing commands. Only the transforms change during a camera pan.
+const GLOW := [Color("#ffbf70"), Color("#f5e6a2"), Color("#7cd5ff"), Color("#ff9b46")]
+const INK := [Color("#372537"), Color("#102736"), Color("#15162f"), Color("#231825")]
+const DUST := [Color("#ffe8ad99"), Color("#ff9947cc"), Color("#a7dfff99"), Color("#ffae48d9")]
+var sky := Node2D.new()
+var floor_layer := Node2D.new()
+var light_layer := Node2D.new()
+var near := Node2D.new()
+var trim_cache := SubViewport.new()
+var trim := Sprite2D.new()
+var soft := GradientTexture2D.new()
+var sector := 0
+var art: Array
+var detail := 2
+var length := 0.0
+var ratio := 0.0
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0,0.26,0.62,1.0])
+	gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0.74),Color(1,1,1,0.19),Color(1,1,1,0)])
+	soft.gradient = gradient
+	soft.width = 128
+	soft.height = 128
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5,0.5)
+	soft.fill_to = Vector2(1.0,0.5)
+	for layer in [sky,floor_layer,light_layer]:
+		add_child(layer)
+	# Bake the long strip of pennants / leaves once, including the soft halo.
+	trim_cache.size = Vector2i(4064,256)
+	trim_cache.disable_3d = true
+	trim_cache.transparent_bg = true
+	trim_cache.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	trim_cache.gui_disable_input = true
+	add_child(trim_cache)
+	trim_cache.add_child(near)
+	near.scale = Vector2(2,2)
+	trim.texture = trim_cache.get_texture()
+	trim.centered = false
+	trim.scale = Vector2(0.5,0.5)
+	add_child(trim)
+	sky.draw.connect(paint_sky)
+	floor_layer.draw.connect(paint_floor)
+	light_layer.draw.connect(paint_light)
+	near.draw.connect(paint_near)
+
+func select(index: int, textures: Array, width: float, quality: int) -> void:
+	sector = index
+	art = textures
+	length = width
+	ratio = (float(art[3])-640.0)/(length-640.0)
+	set_detail(quality)
+	for layer in [sky,floor_layer,light_layer,near]:
+		layer.queue_redraw()
+
+func set_detail(quality: int) -> void:
+	detail = quality
+	light_layer.visible = detail > 0
+	near.queue_redraw()
+	trim_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func dust_color() -> Color:
+	return DUST[sector]
+
+func scroll(origin: Vector2) -> void:
+	sky.position = Vector2(-origin.x*ratio,-origin.y*0.35)
+	floor_layer.position = -origin
+	light_layer.position = -origin
+	trim.position = Vector2(-origin.x*0.63,-origin.y*0.72-2)
+
+func paint_sky() -> void:
+	sky.draw_texture_rect(art[0],Rect2(-4,-3,art[3]+8,161),false)
+
+func paint_floor() -> void:
+	var x := -6.0
+	var widths := [548.0,614.0,492.0,583.0,522.0]
+	var tile := 0
+	while x < length+6:
+		var w: float = widths[tile%widths.size()]
+		var tint: Color = [Color("#eee4e4"), Color("#dfeae2"), Color("#dbe4f9"), Color("#ede0df")][sector]
+		floor_layer.draw_texture_rect(art[1],Rect2(x,156,w+0.25,164),false,tint)
+		x += w
+		tile += 1
+	# A soft contact band along the horizon anchors the walkable plane.
+	band(floor_layer,156,17,Color(INK[sector],0.26),Color(INK[sector],0))
+	band(floor_layer,258,62,Color(INK[sector],0),Color(INK[sector],0.36))
+
+func band(layer: Node2D, y: float, h: float, a: Color, b: Color) -> void:
+	layer.draw_polygon(PackedVector2Array([Vector2(-6,y),Vector2(length+6,y),
+		Vector2(length+6,y+h),Vector2(-6,y+h)]),PackedColorArray([a,a,b,b]))
+
+func paint_light() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 491+sector
+	var warm: Color = GLOW[sector]
+	var x := 102.0
+	while x < length+110:
+		var span := rng.randf_range(88,175)
+		var slope := -0.42 if sector < 2 else 0.17
+		var tint := Color(warm,0.18 if sector < 2 else 0.22)
+		light_layer.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(slope,1),Vector2(x,176)))
+		light_layer.draw_texture_rect(soft,Rect2(-span,-258,span*2,413),false,tint)
+		light_layer.draw_set_transform(Vector2.ZERO)
+		if sector == 2 or sector == 3:
+			var reflection := Color(warm,0.14)
+			light_layer.draw_texture_rect(soft,Rect2(x-36,112,72,175),false,reflection)
+			for i in 18:
+				var y := rng.randf_range(158,258)
+				var w := rng.randf_range(3,21)
+				light_layer.draw_rect(Rect2(x+rng.randf_range(-16,17)-w/2,y,w,0.7),Color(warm,rng.randf_range(0.04,0.16)))
+		x += rng.randf_range(279,449)
+
+func paint_near() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 822+sector
+	var ink: Color = INK[sector]
+	var x := -38.0
+	while x < length*0.63+280:
+		var width := rng.randf_range(280,443)
+		if sector == 1:
+			branch(x,rng,ink)
+		else:
+			var sag := rng.randf_range(15,37)
+			var line := PackedVector2Array()
+			for i in range(25):
+				var t := i/24.0
+				line.append(Vector2(x+width*t,-9+sag*4*t*(1.0-t)))
+			near.draw_polyline(line,ink,2.2,true)
+			for i in [5,19]:
+				var p := line[i]
+				var drop := rng.randf_range(17,44)
+				near.draw_line(p,p+Vector2(0,drop),ink,1.6,true)
+				lamp(p+Vector2(0,drop),ink)
+			for i in range(8,17,2):
+				var p := line[i]
+				if sector == 0:
+					var col := Color("#b6422d") if i%4 else Color("#305063")
+					near.draw_colored_polygon(PackedVector2Array([p,p+Vector2(10,0),p+Vector2(8,16)]),col)
+					near.draw_line(p+Vector2(4,3),p+Vector2(8,3),Color("#e6a158"),1.2)
+				elif sector == 2:
+					near.draw_line(p,p+Vector2(-3,8),Color("#37273e"),3)
+		x += width
+
+func lamp(p: Vector2, ink: Color) -> void:
+	var light: Color = GLOW[sector]
+	near.draw_set_transform(p)
+	if detail > 0:
+		near.draw_texture_rect(soft,Rect2(-40,-42,80,92),false,Color(light,0.32))
+	near.draw_rect(Rect2(-2,19,4,5),ink)
+	near.draw_line(Vector2(0,24),Vector2(0,29),Color("#c85e32"),2)
+	near.draw_rect(Rect2(-9,-1,18,23),ink)
+	near.draw_rect(Rect2(-7,1,14,18),Color("#a83928") if sector != 2 else Color("#315579"))
+	near.draw_rect(Rect2(-5,1,10,18),light)
+	near.draw_rect(Rect2(-3,2,5,16),Color("#fff2bd"))
+	for y in [4,9,14]:
+		near.draw_rect(Rect2(-8,y,16,1),Color(ink,0.37))
+	near.draw_colored_polygon(PackedVector2Array([Vector2(-13,0),Vector2(-5,-5),Vector2(5,-5),Vector2(13,0)]),ink)
+	near.draw_rect(Rect2(-10,20,20,2),ink)
+	near.draw_rect(Rect2(-10,-1,20,1),Color("#b07d58"))
+	if detail == 2:
+		near.draw_texture_rect(soft,Rect2(-18,-9,36,36),false,Color(light,0.45))
+	near.draw_set_transform(Vector2.ZERO)
+
+func branch(x: float, rng: RandomNumberGenerator, ink: Color) -> void:
+	var start := Vector2(x,-14)
+	var tip := start+Vector2(167,48)
+	near.draw_colored_polygon(PackedVector2Array([start,tip,start+Vector2(0,15)]),ink)
+	for i in range(13):
+		var p := start.lerp(tip,rng.randf())
+		var end := p+Vector2(rng.randf_range(12,63),rng.randf_range(-22,26))
+		near.draw_line(p,end,ink,1.5,true)
+		for j in range(5):
+			var mid := end+Vector2(rng.randf_range(-13,10),rng.randf_range(-5,5))
+			var d := Vector2.from_angle(rng.randf_range(-0.6,1.1))*rng.randf_range(12,28)
+			var w := d.orthogonal()*0.17
+			var col := ink.lerp(Color("#475130"),rng.randf_range(0,0.78))
+			near.draw_colored_polygon(PackedVector2Array([mid,mid+d*0.5+w,mid+d,mid+d*0.45-w]),col)

@@ -87,16 +87,16 @@ var run_direction := 0
 var last_run_tap := 0
 var last_run_tap_ms := 0
 var run_tap_released := true
-var lantern_lights: Array = []
-var hero_light: PointLight2D
-var boss_light: PointLight2D
+var scenery: Node2D
+var panorama: Node2D
 var ambient_motes: CPUParticles2D
-var world_env: WorldEnvironment
-var backdrop_timer := 0.0
+var last_tick := -1
+var boss_move: Dictionary = {}
+var effect_budget := 0
+var previous_camera := 0.0
+var render_origin := Vector2.ZERO
+var last_mode := ""
 var fade := 0.0
-var backdrop_origin := -1.0
-var attack_area := RectangleShape2D.new()
-var attack_query := PhysicsShapeQueryParameters2D.new()
 
 func _ready() -> void:
 	mobile_mode = MobileControls.mobile_device()
@@ -104,6 +104,7 @@ func _ready() -> void:
 		Input.emulate_mouse_from_touch = false
 		Input.emulate_touch_from_mouse = false
 	Engine.max_fps = fps_limit
+	Input.use_accumulated_input = false
 	fullscreen = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var options := OS.get_cmdline_user_args()
@@ -121,11 +122,11 @@ func _ready() -> void:
 	bind("dodge", [KEY_V, KEY_SHIFT, KEY_KP_1])
 	bind("shuriken", [KEY_F, KEY_U, KEY_ENTER, KEY_KP_ENTER])
 	rng.seed = 91872
-	attack_query.shape = attack_area
-	attack_query.collision_mask = 1
 	world = $Fondo
 	actors = $Actores
-	var panorama = View.new()
+	scenery = preload("res://src/scenery.gd").new()
+	world.add_child(scenery)
+	panorama = View.new()
 	panorama.game = self
 	panorama.background = true
 	world.add_child(panorama)
@@ -140,21 +141,7 @@ func _ready() -> void:
 		mobile_controls.game = self
 		controls_layer.add_child(mobile_controls)
 	build_audio()
-	make_lantern_lights()
 	make_ambient_motes()
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_hdr_threshold = 0.85
-	env.glow_strength = 0.8
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.04
-	we.environment = env
-	world_env = we
-	add_child(we)
 	if not no_save:
 		load_settings()
 	AudioServer.set_bus_mute(0, muted or mute_lock)
@@ -188,41 +175,6 @@ func make_ambient_motes() -> void:
 	ambient_motes.color = Color(1.0,0.82,0.58,0.55)
 	add_child(ambient_motes)
 
-func make_lantern_lights() -> void:
-	var shade := CanvasModulate.new()
-	shade.color = Color(0.80,0.78,0.88)
-	world.add_child(shade)
-	var gradient := Gradient.new()
-	gradient.set_color(0,Color(1.0,0.72,0.42,0.85))
-	gradient.set_color(1,Color(1.0,0.72,0.42,0.0))
-	var glow := GradientTexture2D.new()
-	glow.gradient = gradient
-	glow.fill = GradientTexture2D.FILL_RADIAL
-	glow.fill_from = Vector2(0.5,0.5)
-	glow.fill_to = Vector2(1.0,0.5)
-	glow.width = 128
-	glow.height = 128
-	for i in range(3):
-		var light := PointLight2D.new()
-		light.texture = glow
-		light.energy = 0.85
-		light.texture_scale = 1.05
-		light.shadow_enabled = false
-		world.add_child(light)
-		lantern_lights.append(light)
-	hero_light = PointLight2D.new()
-	hero_light.texture = glow
-	hero_light.color = Color(0.78,0.86,1.0)
-	hero_light.energy = 0.55
-	hero_light.texture_scale = 0.95
-	add_child(hero_light)
-	boss_light = PointLight2D.new()
-	boss_light.texture = glow
-	boss_light.color = Color(1.0,0.55,0.45)
-	boss_light.energy = 0.7
-	boss_light.texture_scale = 1.5
-	add_child(boss_light)
-
 func bind(action: String, keys: Array) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action)
@@ -235,6 +187,8 @@ func clear_input() -> void:
 	if is_instance_valid(mobile_controls):
 		mobile_controls.reset_touch()
 	actions.clear()
+	if is_instance_valid(hero):
+		hero.queue_time = 0
 	run_direction = 0
 	last_run_tap = 0
 	run_tap_released = true
@@ -449,16 +403,8 @@ func cycle_quality() -> void:
 	sound("menu")
 
 func apply_quality() -> void:
-	for light in lantern_lights:
-		light.visible = quality > 0
-	if is_instance_valid(hero_light):
-		hero_light.visible = quality > 0
-	if is_instance_valid(boss_light):
-		boss_light.visible = quality > 0
-	if is_instance_valid(ambient_motes):
-		ambient_motes.visible = quality >= 1
-	if is_instance_valid(world_env):
-		world_env.environment.glow_enabled = quality == 2
+	ambient_motes.visible = quality > 0 and world.visible
+	scenery.set_detail(quality)
 
 func cycle_resolution() -> void:
 	res_index = (res_index+1) % WINDOW_SIZES.size()
@@ -524,6 +470,13 @@ func prepare_stage(index: int) -> void:
 	select_air(index)
 	set_music("stage"+str(stage))
 	camera_x = 0
+	previous_camera = 0
+	scenery.select(index,View.SECTOR_ART[index],stage_width(),quality)
+	scenery.scroll(render_origin)
+	ambient_motes.color = scenery.dust_color()
+	ambient_motes.gravity = Vector2(-15,14) if index == 1 else Vector2(6,-5)
+	ambient_motes.direction = Vector2(-1,1) if index == 1 else Vector2(0.35,-1)
+	ambient_motes.scale_amount_max = 3.2 if index == 1 else 1.8
 	sector_time = 0.0
 	wave = 0
 	active = false
@@ -564,39 +517,42 @@ func _process(dt: float) -> void:
 	var paused := mode == "pause" or (mode in ["options","controls"] and submenu_return == "pause")
 	if not paused:
 		combat_clock += dt
+	var in_world := mode in ["play","clear","win","over","pause"]
+	var changed := mode != last_mode
+	if changed:
+		world.visible = in_world
+		actors.visible = in_world
+		$Efectos.visible = in_world
+		ambient_motes.visible = in_world and quality > 0
+		last_mode = mode
+	var tick := Engine.get_physics_frames()
+	var refresh := changed or tick != last_tick
+	last_tick = tick
+	if refresh or mode != "play":
+		view.queue_redraw()
+	if not in_world:
+		return
+	# Match Godot's interpolated actors, including between fixed simulation ticks.
+	var scroll := lerpf(previous_camera,camera_x,Engine.get_physics_interpolation_fraction())
+	if absf(camera_x-previous_camera) > 32.0 or mode != "play":
+		scroll = camera_x
 	var impact := Vector2.ZERO
 	if shake > 0 and mode == "play":
-		impact.x = sin(combat_clock * 143.0) * shake
-		impact.y = cos(combat_clock * 174.0) * shake * 0.4
-	$Camara.position = Vector2(floorf(camera_x)+320,180)-impact
-	backdrop_timer += dt
-	if backdrop_timer >= (1.0/60.0 if quality > 0 else 1.0/32.0):
-		backdrop_origin = floorf(camera_x)
-		backdrop_timer = 0
-		world.get_child(0).queue_redraw()
-	view.queue_redraw()
-	update_lights()
-	if is_instance_valid(ambient_motes):
-		ambient_motes.position = Vector2(camera_x+320,225)
-
-func update_lights() -> void:
-	var base := int(camera_x/260.0)-1
-	for i in range(lantern_lights.size()):
-		var light: PointLight2D = lantern_lights[i]
-		light.position = Vector2(60+(base+i)*260-camera_x,150)
-		light.energy = 1.05+0.18*sin(combat_clock*9.0+i*1.7)+0.07*sin(combat_clock*23.0+i)
-	if is_instance_valid(hero_light):
-		hero_light.position = hero.position-Vector2(0,26+hero.altitude+hero.elevation)
-	if is_instance_valid(boss_light):
-		var boss_node = null
-		for foe in enemies:
-			if foe.role == "boss":
-				boss_node = foe
-		boss_light.visible = quality > 0 and boss_node != null
-		if boss_node != null:
-			boss_light.position = boss_node.position-Vector2(0,30+boss_node.altitude+boss_node.elevation)
+		impact.x = sin(combat_clock * 84.0) * shake
+		impact.y = cos(combat_clock * 62.0) * shake * 0.34
+	var origin := Vector2(scroll,0)-impact
+	if render_origin != origin:
+		$Camara.position = origin + Vector2(320,180)
+		$Camara.force_update_scroll()
+		render_origin = origin
+		scenery.scroll(origin)
+		ambient_motes.position = Vector2(scroll+320,205)
+	if refresh and (changed or mode == "play"):
+		panorama.queue_redraw()
 
 func _physics_process(dt: float) -> void:
+	effect_budget = 0
+	previous_camera = camera_x
 	if mode == "clear":
 		terminal_clock += dt
 		if terminal_clock > 5.5:
@@ -605,7 +561,7 @@ func _physics_process(dt: float) -> void:
 	if mode != "play":
 		return
 	if freeze > 0:
-		freeze -= dt
+		freeze = maxf(0,freeze-dt)
 		return
 	elapsed += dt
 	sector_time += dt
@@ -627,9 +583,13 @@ func _physics_process(dt: float) -> void:
 	hero.sim(dt)
 	if hero.elevation > 8.0:
 		stats.raised_frames += 1
-	for enemy in enemies.duplicate():
-		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
-			enemy.sim(dt)
+	# defeated() removes the current enemy. Keep the order without copying the array.
+	var index := 0
+	while index < enemies.size():
+		var enemy = enemies[index]
+		enemy.sim(dt)
+		if index < enemies.size() and enemies[index] == enemy:
+			index += 1
 	step_world(dt)
 	if hero.health <= 0:
 		if hero.clock > 1.0:
@@ -890,31 +850,35 @@ func strike(attacker, reach: float, lane: float, damage: int, force: float, kind
 	if attacker.role != "hero" and hero.health <= 0:
 		return 0
 	var circular := kind in ["special","enemy_sweep"]
-	attack_area.size = Vector2(reach*2 if circular else reach+5,lane*2)
-	attack_query.transform = Transform2D(0,attacker.to_global(Vector2(0 if circular else attacker.facing*(reach/2.0-2),0)))
-	attack_query.exclude = [attacker.get_rid()]
+	var friendly: bool = attacker == hero
 	var hits := 0
-	for item in get_world_2d().direct_space_state.intersect_shape(attack_query,16):
-		var target = item.collider
-		if not target is Fighter or (attacker.role == "hero") == (target.role == "hero"):
+	# Only four opponents at most. Test the current transforms, not the previous
+	# physics-server snapshot, and keep draw order independent of damage.
+	for i in range(enemies.size() if friendly else 1):
+		var target = enemies[i] if friendly else hero
+		if target.health <= 0 or target.entry > 0 or attacker.unique_hits.has(target.get_instance_id()):
 			continue
 		var delta: Vector2 = target.position-attacker.position
 		if absf(delta.y) > lane or (not circular and delta.x*attacker.facing < -7):
 			continue
 		if circular and Vector2(delta.x/reach,delta.y/lane).length_squared() > 1.0:
 			continue
-		if attacking_height(attacker,target,kind) == false or attacker.unique_hits.has(target.get_instance_id()):
+		if not circular and delta.x*attacker.facing > reach+target.half_width():
 			continue
-		var direction := Vector2(signf(delta.x) * force, signf(delta.y)*force*0.12)
+		if not attacking_height(attacker,target,kind):
+			continue
+		# A block, parry or dodge consumes this swing too.
+		attacker.unique_hits[target.get_instance_id()] = true
+		var side := signf(delta.x) if absf(delta.x)>1 else float(attacker.facing)
+		var direction := Vector2(side * force, signf(delta.y)*force*0.12)
 		var landed: bool
 		if attacker.role == "hero":
 			landed = target.receive(damage,direction,true)
 			if landed:
-				record_hit(target,kind)
+				record_hit(target,kind,damage)
 		else:
 			landed = hurt_hero(damage,direction)
 		if landed:
-			attacker.unique_hits[target.get_instance_id()] = true
 			hits += 1
 	if attacker.role == "hero":
 		cut_prop(attacker,reach,lane,damage)
@@ -934,7 +898,11 @@ func cut_prop(attacker, reach: float, lane: float, damage: int) -> void:
 			continue
 		var center: Vector2 = prop.rect.get_center()
 		var d: Vector2 = center-attacker.position
+		var id: int = prop.body.get_instance_id()
+		if attacker.unique_hits.has(id):
+			continue
 		if absf(d.y) <= lane+11 and absf(d.x) <= reach+14 and d.x*attacker.facing > -7:
+			attacker.unique_hits[id] = true
 			prop.damage += damage
 			sound("clang")
 			particles(center-Vector2(0,20),Color("#ddab77"),8 if prop.damage == 1 else 20)
@@ -957,6 +925,35 @@ func steer(from: Vector2, desired: Vector2) -> Vector2:
 			if absf(from.y-aim) > 2:
 				return Vector2(heading.x*0.35,signf(aim-from.y))
 	return desired
+
+# Horizontal steering alone cannot resolve a crate between two depth lanes.
+# Clear the nearest side, then commit to crossing before pursuing in X again.
+func lane_detour(from: Vector2, destination: Vector2, half: float) -> Vector2:
+	if absf(destination.y-from.y) < 26:
+		return Vector2.ZERO
+	for prop in props:
+		if prop.damage >= 2:
+			continue
+		var box: Rect2 = prop.rect
+		var dy := signf(destination.y-from.y)
+		if (destination.y-box.get_center().y)*dy < box.size.y*0.5:
+			continue
+		var distance := (box.get_center().y-from.y)*dy
+		if distance < -box.size.y*0.5-6 or distance > box.size.y*0.5+17:
+			continue
+		var left := box.position.x-half-4
+		var right := box.end.x+half+4
+		if from.x < left-9 or from.x > right+9:
+			continue
+		if from.x <= left or from.x >= right:
+			return Vector2(0,dy)
+		var escape_left := from.x < box.get_center().x
+		if left < camera_x+11:
+			escape_left = false
+		elif right > camera_x+626:
+			escape_left = true
+		return Vector2(-1 if escape_left else 1,0)
+	return Vector2.ZERO
 
 func steer_guard(from: Vector2, desired: Vector2, destination: Vector2) -> Vector2:
 	var heading := signf(destination.x - from.x)
@@ -1000,12 +997,29 @@ func throw_star(who) -> void:
 		"age":0.0,"friendly":true,"height":who.altitude+who.elevation})
 	sound("shuriken")
 
+func crosses_box(a: Vector2, b: Vector2, box: Rect2) -> bool:
+	if box.has_point(a) or box.has_point(b):
+		return true
+	var d := b-a
+	var first := 0.0
+	var last := 1.0
+	for axis in 2:
+		if is_zero_approx(d[axis]):
+			if a[axis] < box.position[axis] or a[axis] >= box.end[axis]:
+				return false
+		else:
+			var enter := (box.position[axis]-a[axis])/d[axis]
+			var leave := (box.end[axis]-a[axis])/d[axis]
+			first = maxf(first,minf(enter,leave))
+			last = minf(last,maxf(enter,leave))
+	return first <= last
+
 func blocked_shot(previous: Vector2, shot: Dictionary) -> bool:
 	for prop in props:
 		if prop.damage >= 2 or (not prop.tall and shot.get("height",0.0) > 26.0):
 			continue
 		var wall: Rect2 = prop.rect
-		if wall.has_point(shot.p) or wall.has_point(previous):
+		if crosses_box(previous,shot.p,wall):
 			return true
 	return false
 
@@ -1014,7 +1028,7 @@ func test_star(previous: Vector2, shot: Dictionary) -> bool:
 		if prop.damage >= 2 or (not prop.tall and shot.height > 26):
 			continue
 		var wall: Rect2 = prop.rect
-		if wall.has_point(shot.p) or wall.has_point(previous):
+		if crosses_box(previous,shot.p,wall):
 			particles(shot.p-Vector2(0,25+shot.height),Color("#e8bf8e"),6)
 			sound("clang")
 			return true
@@ -1034,7 +1048,7 @@ func test_star(previous: Vector2, shot: Dictionary) -> bool:
 		return true
 	return false
 
-func record_hit(target, kind: String) -> void:
+func record_hit(target, kind: String, damage := 1) -> void:
 	stats.hits += 1
 	string_time = 1.45
 	string_hits += 1
@@ -1042,16 +1056,17 @@ func record_hit(target, kind: String) -> void:
 	if stats.has(kind):
 		stats[kind] += 1
 	score += 25
-	freeze = T.HIT_PAUSE if target.role != "boss" else T.HIT_PAUSE*0.72
-	shake = 2.5 if target.health <= 0 else 1.15
+	var heavy: bool = kind in ["finisher","special","dive"] or target.health <= 0
+	var pause_time := 0.066 if heavy else (0.025 if kind == "shuriken" else T.HIT_PAUSE)
+	freeze = maxf(freeze,pause_time*(0.85 if target.role == "boss" else 1.0))
+	shake = maxf(shake,2.25 if heavy else (0.52 if kind == "shuriken" else 0.96))
 	play_impact(kind, target.health <= 0)
 	var point: Vector2 = target.position-Vector2(0,30+target.altitude+target.elevation)
 	particles(point,Color("#99dfcd") if kind == "special" else Color("#ffd685"),16 if kind in ["finisher","special"] else T.FX_COUNT)
-	visuals.append({"p":point,"life":0.15,"max":0.15,"type":"spark"})
-	if kind == "finisher":
-		visuals.append({"p":point,"life":0.55,"max":0.55,"type":"heal","label":"3"})
-	elif kind == "special":
-		visuals.append({"p":point,"life":0.55,"max":0.55,"type":"heal","label":"3"})
+	visuals.append({"p":point,"life":0.15,"max":0.15,"type":"spark","heavy":heavy,
+		"face":signf(target.push.x),"magic":kind == "special"})
+	if damage > 1:
+		visuals.append({"p":point-Vector2(0,17),"life":0.48,"max":0.48,"type":"damage","label":str(damage)})
 
 func hurt_hero(damage: int, direction: Vector2) -> bool:
 	if not hero.receive(damage,direction,false):
@@ -1065,7 +1080,8 @@ func hurt_hero(damage: int, direction: Vector2) -> bool:
 	string_hits = 0
 	sound("hurt")
 	particles(hero.position-Vector2(0,19),Color("#ff805e"),9)
-	shake = 3.1
+	freeze = maxf(freeze,0.042)
+	shake = 2.1
 	return true
 
 func defeated(enemy) -> void:
@@ -1084,19 +1100,31 @@ func defeated(enemy) -> void:
 		visuals.append({"p":enemy.position-Vector2(0,15),"life":0.26,"max":0.26,"type":"spark"})
 		visuals.append({"p":enemy.position-Vector2(0,18),"life":0.6,"max":0.6,"type":"steam"})
 		visuals.append({"p":enemy.position-Vector2(0,15),"life":0.42,"max":0.42,"type":"blast"})
-		shake = 5
+		shake = 2.8
 
 func fire(enemy) -> void:
 	var direction: Vector2 = Vector2(enemy.facing,0)
 	var lanes := [-37.0,0.0,37.0] if enemy.role == "boss" else [0.0]
 	for dy in lanes:
-		projectiles.append({"p":enemy.position+direction*17,"v":direction*T.FIRE_SPEED+Vector2(0,dy),"age":0.0,"height":enemy.elevation})
+		var aim: float = hero.position.y-enemy.position.y
+		var speed: float = T.FIRE_SPEED
+		var drift: float = dy
+		if enemy.role == "boss":
+			speed = 158.0
+			drift = dy+clampf(aim,-24.0,24.0)*0.62
+		projectiles.append({"p":enemy.position+direction*17,"v":direction*speed+Vector2(0,drift),"age":0.0,"height":enemy.elevation,"kind":"boss" if enemy.role == "boss" else "dart"})
 	stats.shots += 1
 	sound("shot")
 
 func boss_warning(enemy) -> void:
 	add_danger(hero.position,true,"fire")
 	add_danger(hero.position+Vector2(enemy.facing*48,-24),true,"fire")
+
+func heavy_warning(enemy,clock: float) -> void:
+	if enemy.heavy_windup <= 0.0:
+		enemy.heavy_windup = 0.001
+		boss_move[enemy.get_instance_id()] = {"from":enemy.position,"to":hero.position,"face":enemy.facing}
+		visuals.append({"p":enemy.position-Vector2(0,54+enemy.elevation),"life":maxf(0.02,T.ENEMY_WINDUP-clock+0.13),"max":maxf(0.02,T.ENEMY_WINDUP-clock+0.13),"type":"heavy_warning","enemy":enemy.get_instance_id()})
 
 func rain_blades(enemy) -> void:
 	var count: int = 4
@@ -1158,10 +1186,10 @@ func dodge_trace(who) -> void:
 	visuals.append({"p":p,"life":0.16,"max":0.16,"type":"dodge","face":who.facing})
 
 func slash(who, combo: int) -> void:
-	var point: Vector2 = who.position - Vector2(0,28+who.altitude+who.elevation)
+	var point: Vector2 = who.position - Vector2(0,(40 if who.role == "boss" else 30)+who.altitude+who.elevation)
 	if combo == 3:
 		visuals.append({"p":who.position,"life":0.28,"max":0.28,"type":"ring"})
-	visuals.append({"p":point,"life":0.13,"max":0.13,"type":"slash","face":who.facing,"combo":combo})
+	visuals.append({"p":point,"life":0.13,"max":0.13,"type":"slash","face":who.facing,"combo":combo,"hostile":who != hero})
 
 func land_fx(point: Vector2) -> void:
 	var wet := stage == 2 and floor_limit(point.x)-point.y < 17.0
@@ -1172,6 +1200,9 @@ func land_fx(point: Vector2) -> void:
 		visuals.append({"p":point,"life":0.20,"max":0.20,"type":"splash"})
 
 func particles(point: Vector2, color: Color, count: int) -> void:
+	effect_budget += 1
+	if effect_budget > 10 and count < 16:
+		return
 	var emitter: CPUParticles2D
 	for ready_emitter in emitters:
 		if not ready_emitter.get_meta("busy",false):
@@ -1231,6 +1262,7 @@ func lose_life() -> void:
 	hero.lift = 0
 	hero.push = Vector2.ZERO
 	hero.buffered = 0
+	hero.queue_time = 0
 	hero.reset_physics_interpolation()
 	hero.invulnerable = 2
 	hero.set_state("idle")

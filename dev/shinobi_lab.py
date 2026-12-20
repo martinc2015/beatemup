@@ -93,8 +93,8 @@ def spectrum(data,rate,path,source='WASAPI'):
 def execute(ident,side,scenario,seconds=12,style=0,scale=2.35,rate=120,res='960x540',project=PROJECT,record=True,extra=(),fullscreen=False):
     folder=EVIDENCE/ident/side
     folder.mkdir(parents=True,exist_ok=True)
-    for script in ['main','fighter','view','qa']:
-        checked=subprocess.run([str(EXE),'--headless','--path',str(project),'--check-only','--script',f'res://src/{script}.gd'],
+    for script in ['main','fighter','view','scenery','qa'] if project.resolve() == PROJECT else ['main','fighter','view','qa']:
+        checked=subprocess.run([str(EXE),'--headless','--path',str(project),'--check-only','--script',f'res://src/{script}.gd','--','--mute'],
                                capture_output=True,timeout=20)
         if checked.returncode:
             raise RuntimeError((checked.stdout+checked.stderr).decode('utf-8',errors='replace'))
