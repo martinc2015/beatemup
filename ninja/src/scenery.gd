@@ -1,9 +1,11 @@
 extends Node2D
 
 # Retained drawing commands. Only the transforms change during a camera pan.
+const HORIZON_BLEED := 16.0
 const GLOW := [Color("#ffbf70"), Color("#f5e6a2"), Color("#7cd5ff"), Color("#ff9b46")]
 const INK := [Color("#372537"), Color("#102736"), Color("#15162f"), Color("#231825")]
 const DUST := [Color("#ffe8ad99"), Color("#ff9947cc"), Color("#a7dfff99"), Color("#ffae48d9")]
+var horizon_bleed := Node2D.new()
 var sky := Node2D.new()
 var mid := Node2D.new()
 var floor_layer := Node2D.new()
@@ -30,7 +32,7 @@ func _ready() -> void:
 	soft.fill = GradientTexture2D.FILL_RADIAL
 	soft.fill_from = Vector2(0.5,0.5)
 	soft.fill_to = Vector2(1.0,0.5)
-	for layer in [sky,mid,floor_layer,light_layer]:
+	for layer in [horizon_bleed,sky,mid,floor_layer,light_layer]:
 		add_child(layer)
 	# Bake the long strip of pennants / leaves once, including the soft halo.
 	trim_cache.size = Vector2i(4064,256)
@@ -45,6 +47,7 @@ func _ready() -> void:
 	trim.centered = false
 	trim.scale = Vector2(0.5,0.5)
 	add_child(trim)
+	horizon_bleed.draw.connect(paint_horizon_bleed)
 	sky.draw.connect(paint_sky)
 	mid.draw.connect(paint_mid)
 	floor_layer.draw.connect(paint_floor)
@@ -57,7 +60,7 @@ func select(index: int, textures: Array, width: float, quality: int) -> void:
 	length = width
 	ratio = (float(art[3])-640.0)/(length-640.0)
 	set_detail(quality)
-	for layer in [sky,mid,floor_layer,light_layer,near]:
+	for layer in [horizon_bleed,sky,mid,floor_layer,light_layer,near]:
 		layer.queue_redraw()
 
 func set_detail(quality: int) -> void:
@@ -70,6 +73,7 @@ func dust_color() -> Color:
 	return DUST[sector]
 
 func scroll(origin: Vector2) -> void:
+	horizon_bleed.position = -origin
 	sky.position = Vector2(-origin.x*ratio,-origin.y*0.35)
 	mid.position = Vector2(-origin.x*0.42,-origin.y*0.52)
 	floor_layer.position = -origin
@@ -95,16 +99,29 @@ func paint_sky() -> void:
 		var sw := 180.0 + fmod(i*53.0, 80.0)
 		sky.draw_colored_polygon(PackedVector2Array([Vector2(x,150),Vector2(x+sw*0.3,150-sh),Vector2(x+sw*0.7,150-sh*0.6),Vector2(x+sw,150)]), col)
 
-func paint_floor() -> void:
+func paint_horizon_bleed() -> void:
+	# Behind the panorama: only the gap opened by different vertical speeds is visible.
+	paint_floor_tiles(horizon_bleed, true)
+	horizon_bleed.draw_rect(Rect2(-6, 156.0-HORIZON_BLEED, length+12, HORIZON_BLEED), Color(INK[sector],0.26))
+
+func paint_floor_tiles(layer: Node2D, bleed: bool) -> void:
+	var tex: Texture2D = art[1]
 	var x := -6.0
 	var widths := [548.0,614.0,492.0,583.0,522.0]
+	var tint: Color = [Color("#eee4e4"), Color("#dfeae2"), Color("#dbe4f9"), Color("#ede0df")][sector]
 	var tile := 0
 	while x < length+6:
 		var w: float = widths[tile%widths.size()]
-		var tint: Color = [Color("#eee4e4"), Color("#dfeae2"), Color("#dbe4f9"), Color("#ede0df")][sector]
-		floor_layer.draw_texture_rect(art[1],Rect2(x,156,w+0.25,164),false,tint)
+		if bleed:
+			layer.draw_texture_rect_region(tex, Rect2(x,156.0-HORIZON_BLEED,w+0.25,HORIZON_BLEED),
+				Rect2(0,0,tex.get_width(),1), tint)
+		else:
+			layer.draw_texture_rect(tex,Rect2(x,156,w+0.25,164),false,tint)
 		x += w
 		tile += 1
+
+func paint_floor() -> void:
+	paint_floor_tiles(floor_layer, false)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1200 + sector

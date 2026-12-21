@@ -630,3 +630,11 @@ El arquero del santuario oscilaba durante la salida lateral, reparado con una ma
 - Revisadas en partida las transiciones de reposo, caminata, carrera, salto, aterrizaje y ataques de suelo y aéreo. [Comparativa antes y después](evidencias/ninjas/ren-escala/comparativa.png) y [secuencia de transiciones](evidencias/ninjas/ren-escala/transiciones.png), capturadas a 960 × 540 sin reescalar los recortes.
 - Regresión 26/26 en ambos estilos a 120 Hz y combate 29/29. Crowd a 1080p en RX 6600, 15 s a 120,10 FPS de media, p99 8,80 ms, máximo 11,57 ms y 0 fotogramas sobre 16,67 ms.
 - Windows x64 exportado y validado con shinobi_smoke, SHA-256 `60156cb5d0d0e8fdc5a9838adf72be6ed6ad4ee1bd3bbeb628b1bf0297a45a4f`. Web eclipse82 con PCK de 41 917 944 bytes y delta móvil de 85 bytes. web_smoke pasó en escritorio y en emulación táctil vertical y horizontal. Pendiente teléfono físico.
+
+
+## 43. Solapamiento del horizonte al saltar (eclipse83)
+
+- BX-WEB-01: la cámara desplazaba el panorama al 35% del desplazamiento vertical del suelo y podía exponer el fondo entre ambas capas. Una franja de suelo de 16 px lógicos detrás del panorama cubre solo el hueco visible en los cuatro sectores; conserva el parallax horizontal, las colisiones, la física, el combate y los perfiles.
+- Validación Windows: 32 saltos por compilación en los cuatro sectores, ambos estilos y todos los perfiles; 60/120 según combinación. Regresión headless 24/24 y combate 29/29. PresentMon por PID en escritorio privado, ventana 1920 x 1055, 3 x 14 s por compilación: mediana 120,00 -> 120,01 FPS y p99 8,599 -> 8,614 ms; 0 intervalos sobre 25 ms.
+- Validación web: 30 saltos en escritorio y 30 en emulación móvil vertical/horizontal. No se detectó la franja tras el cambio. No probado en un teléfono físico.
+- Export Godot 4.7.2: PCK de 41 918 488 bytes, SHA-256 `43ec8a22495b9e9c16557cbbc14e0cb10375497b72c164716d281c4f181279a9`; delta móvil v83 de 85 bytes. Windows SHA-256 `5fa0f6618cbe0069376bfb32d830b6cd88a54b0297ea92a43118dc1f71767172`.
